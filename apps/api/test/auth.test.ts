@@ -9,7 +9,15 @@
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-import { IRIS, boot, call, loadSeedUsers, uniqueTitle, type Harness } from './support.js';
+import {
+  IRIS,
+  boot,
+  call,
+  loadSeedUsers,
+  randomAddress,
+  uniqueTitle,
+  type Harness,
+} from './support.js';
 
 let harness: Harness;
 const createdEmails: string[] = [];
@@ -149,5 +157,59 @@ describe('sign up and sign in', () => {
       message: 'That request was not in a shape this server accepts.',
       fields: ['password'],
     });
+  });
+});
+
+describe('the auth budget', () => {
+  it('limits sign-in per address, and does NOT limit the rest of the API', async () => {
+    // RATE_LIMIT_AUTH is 5 in .env.example and in this lane. Six attempts from
+    // one address: the sixth is refused.
+    const address = randomAddress();
+    const statuses: number[] = [];
+    for (let i = 0; i < 6; i += 1) {
+      const reply = await call(harness, 'POST', '/auth/sign-in', {
+        user: null,
+        address,
+        body: { email: 'nobody@collab.test', password: 'wrong-password-123' },
+      });
+      statuses.push(reply.status);
+    }
+    expect(statuses.slice(0, 5).every((status) => status === 400)).toBe(true);
+    expect(statuses[5]).toBe(429);
+
+    // The regression this pins. `@nestjs/throttler` v6 applies every named
+    // throttler to every route, so the 5/min auth budget used to limit the
+    // document list too, and every signed-in call arrives from the web server's
+    // one address. Ten list calls in a row must pass.
+    for (let i = 0; i < 10; i += 1) {
+      expect((await call(harness, 'GET', '/documents', { user: IRIS, address })).status).toBe(200);
+    }
+  });
+
+  it('never limits /health, which a container probes from one address', async () => {
+    // `@SkipThrottle()` skips only the throttler named `default`; the auth budget
+    // used to cap this route at 5/min, and a 10-second healthcheck would have
+    // seen its sixth probe refused and restarted a healthy container.
+    const address = randomAddress();
+    for (let i = 0; i < 8; i += 1) {
+      expect((await call(harness, 'GET', '/health', { user: null, address })).status).toBe(200);
+    }
+  });
+
+  it('counts sign-up and sign-in against one budget, so a flood cannot split across them', async () => {
+    const address = randomAddress();
+    for (let i = 0; i < 5; i += 1) {
+      await call(harness, 'POST', '/auth/sign-in', {
+        user: null,
+        address,
+        body: { email: 'nobody@collab.test', password: 'wrong-password-123' },
+      });
+    }
+    const signUp = await call(harness, 'POST', '/auth/sign-up', {
+      user: null,
+      address,
+      body: { email: 'flood@collab.test', name: 'Flood', password: 'a-long-enough-password' },
+    });
+    expect(signUp.status).toBe(429);
   });
 });

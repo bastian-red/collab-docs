@@ -55,16 +55,16 @@ export VERSION_INTERVAL_SECONDS="${INTEGRATION_VERSION_INTERVAL_SECONDS:-1}"
 export STORE_DEBOUNCE_MS="${INTEGRATION_STORE_DEBOUNCE_MS:-200}"
 export STORE_MAX_DEBOUNCE_MS="${INTEGRATION_STORE_MAX_DEBOUNCE_MS:-400}"
 
-# The API's own knobs. The rate limits are lifted well above the documented
-# defaults ON PURPOSE: this suite makes a few hundred requests from one address in
-# under a minute, and the auth budget of 5/min exists to stop credential stuffing,
-# not to stop a test run. Nothing here asserts a 429 -- spending a live budget to
-# prove a limit works would leave every later test in the file rate-limited. What
-# the limits are checked against instead is `assertConsistent`, which refuses to
-# boot when the auth budget is not below the general one, and that has its own
-# gate test.
+# The API's own knobs. The general budget is lifted, because this suite makes a
+# few hundred signed-in calls per user in under a minute. The auth budget is NOT:
+# it runs at the documented 5/min, and `apps/api/test/auth.test.ts` spends it on
+# purpose to prove both that it refuses the sixth sign-in and that it limits
+# nothing else. An earlier version of this script lifted it to 10,000, which hid
+# an auth budget that in fact applied to every route. Each test call carries its
+# own random address (`support.ts`), so one test's budget never leaks into the
+# next.
 export RATE_LIMIT_GLOBAL="${INTEGRATION_RATE_LIMIT_GLOBAL:-100000}"
-export RATE_LIMIT_AUTH="${INTEGRATION_RATE_LIMIT_AUTH:-10000}"
+export RATE_LIMIT_AUTH="${INTEGRATION_RATE_LIMIT_AUTH:-5}"
 export DOCUMENT_LIST_PAGE_SIZE="${INTEGRATION_DOCUMENT_LIST_PAGE_SIZE:-5}"
 export SHARE_LINK_TTL_HOURS="${SHARE_LINK_TTL_HOURS:-168}"
 export APP_BASE_URL="${APP_BASE_URL:-http://localhost:3000}"

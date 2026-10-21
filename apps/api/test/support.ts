@@ -13,7 +13,7 @@ import { createPrismaClient, type PrismaClient } from '@docs/db';
 import type { SessionUser } from '@docs/shared';
 import { mintServiceToken } from '@docs/shared/server';
 import { NestFactory } from '@nestjs/core';
-import type { INestApplication } from '@nestjs/common';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import type { AddressInfo } from 'node:net';
 
 import { AppModule } from '../src/app.module';
@@ -42,8 +42,12 @@ export interface Harness {
  * future test needs a second instance.
  */
 export async function boot(): Promise<Harness> {
-  const app: INestApplication = await NestFactory.create(AppModule, { logger: ['error'] });
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, { logger: ['error'] });
   app.enableShutdownHooks();
+  // As `main.ts` does. Without it the throttler keys every test call by
+  // 127.0.0.1 and ignores the `x-forwarded-for` each call sends, so one test's
+  // budget would leak into the next.
+  app.set('trust proxy', 1);
   await app.listen(0, '127.0.0.1');
 
   const server = app.getHttpServer() as { address(): AddressInfo | string | null };
@@ -86,6 +90,19 @@ export async function loadSeedUsers(db: PrismaClient): Promise<void> {
   }
 }
 
+/**
+ * A fresh client address, sent as `x-forwarded-for`.
+ *
+ * Anonymous calls are rate limited per address and the budgets live in Redis,
+ * so a fixed address would inherit the previous run's counter for a minute and
+ * fail on a fast re-run. Every call gets its own address unless a test passes
+ * one, which is how a budget test makes several calls count against one caller.
+ */
+export function randomAddress(): string {
+  const octet = () => String(1 + Math.floor(Math.random() * 254));
+  return `10.${octet()}.${octet()}.${octet()}`;
+}
+
 export interface Reply<T = unknown> {
   readonly status: number;
   readonly body: T;
@@ -105,9 +122,9 @@ export async function call<T = unknown>(
   harness: Harness,
   method: string,
   path: string,
-  options: { user?: SessionUser | null; body?: unknown; secret?: string } = {},
+  options: { user?: SessionUser | null; body?: unknown; secret?: string; address?: string } = {},
 ): Promise<Reply<T>> {
-  const headers: Record<string, string> = {};
+  const headers: Record<string, string> = { 'x-forwarded-for': options.address ?? randomAddress() };
   if (options.user !== null && options.user !== undefined) {
     headers.authorization = `Bearer ${mintServiceToken(options.user, options.secret ?? AUTH_SECRET)}`;
   }

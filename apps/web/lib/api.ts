@@ -27,6 +27,8 @@ import type { SessionUser } from '@docs/shared';
 import { mintServiceToken } from '@docs/shared/server';
 import type { z } from 'zod';
 
+import { headers } from 'next/headers';
+
 import { apiBaseUrl, authSecret, syncBaseUrl } from './config';
 
 export class ApiError extends Error {
@@ -45,6 +47,27 @@ interface RequestOptions {
   readonly body?: unknown;
 }
 
+/**
+ * The browser's address as this server received it: the first entry of an
+ * incoming `x-forwarded-for` (a proxy in front of Next), else `x-real-ip`.
+ * Null when neither exists, which is local development, where the API then sees
+ * this server's address -- correct, since there is only one browser.
+ *
+ * Forwarded on anonymous calls only (sign-in, sign-up), which the API's auth
+ * budget counts per address. Without it every sign-in in the world shares this
+ * server's one address and one 5/min budget.
+ */
+async function clientAddress(): Promise<string | null> {
+  try {
+    const incoming = await headers();
+    const forwarded = incoming.get('x-forwarded-for')?.split(',')[0]?.trim();
+    return forwarded || incoming.get('x-real-ip') || null;
+  } catch {
+    // Outside a request (a build-time render): no browser, no address.
+    return null;
+  }
+}
+
 async function call<T>(
   baseUrl: string,
   user: SessionUser | null,
@@ -52,12 +75,15 @@ async function call<T>(
   schema: z.ZodType<T, z.ZodTypeDef, unknown>,
   options: RequestOptions,
 ): Promise<T> {
+  const address = user === null ? await clientAddress() : null;
   const response = await fetch(`${baseUrl}${path}`, {
     method: options.method ?? 'GET',
     headers: {
       // `null` only for the two `@Public()` auth routes, which is the honest
-      // shape: there is no session yet, so there is nobody to mint a token for.
+      // shape: there is no session yet, so there is nobody to mint a token for,
+      // and the browser's address is forwarded instead.
       ...(user === null ? {} : { authorization: `Bearer ${mintServiceToken(user, authSecret())}` }),
+      ...(address === null ? {} : { 'x-forwarded-for': address }),
       ...(options.body === undefined ? {} : { 'content-type': 'application/json' }),
     },
     ...(options.body === undefined ? {} : { body: JSON.stringify(options.body) }),

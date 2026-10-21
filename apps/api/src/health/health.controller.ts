@@ -52,6 +52,10 @@ export class HealthController {
    * under the global budget it would eventually spend it and start receiving 429s
    * -- at which point the runtime restarts a perfectly healthy process, and the
    * restart looks like the dependency failing.
+   *
+   * With no argument it skips only the throttler named `default`. The auth budget
+   * skips this route through its own `skipIf`, because the route has no
+   * `@Budget('auth')`; before that existed, the probe was capped at 5/min.
    */
   @Public()
   @SkipThrottle()
