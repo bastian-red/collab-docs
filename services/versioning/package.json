@@ -15,7 +15,7 @@
     "@docs/doc-store": "workspace:*",
     "@docs/shared": "workspace:*",
     "diff": "^9.0.0",
-    "yjs": "^13.6.32"
+    "yjs": "^13.6.33"
   },
   "devDependencies": {
     "@docs/config": "workspace:*",

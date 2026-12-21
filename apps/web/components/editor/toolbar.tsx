@@ -192,12 +192,14 @@ function Toggle({
       className="tool"
       data-roving
       tabIndex={-1}
-      aria-label={label}
       aria-pressed={pressed}
       title={label}
       onClick={onPress}
     >
+      {/* The name comes from this text, not aria-label: a glyph like "1." is
+          visible text, and WCAG 2.5.3 wants visible text inside the name. */}
       <span aria-hidden="true">{children}</span>
+      <span className="sr-only">{label}</span>
     </button>
   );
 }
