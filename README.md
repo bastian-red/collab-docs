@@ -86,7 +86,7 @@ Every colour pair is measured against WCAG AA from the real stylesheet in both s
 
 ## Running it
 
-Requirements: Node 20, pnpm 9, Docker.
+Requirements: Node 24, pnpm 9, Docker.
 
 ```bash
 git clone https://github.com/bastian-red/collab-docs.git
