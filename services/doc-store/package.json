@@ -13,7 +13,7 @@
   },
   "dependencies": {
     "@docs/shared": "workspace:*",
-    "yjs": "^13.6.32"
+    "yjs": "^13.6.33"
   },
   "devDependencies": {
     "@docs/config": "workspace:*",

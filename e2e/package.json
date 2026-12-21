@@ -6,12 +6,12 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "devDependencies": {
-    "@axe-core/playwright": "4.13.0",
+    "@axe-core/playwright": "4.14.1",
     "@docs/config": "workspace:*",
     "@docs/shared": "workspace:*",
-    "@playwright/test": "1.64.1",
+    "@playwright/test": "1.66.1",
     "@types/node": "^20.17.6",
     "typescript": "^5.6.3",
-    "yjs": "^13.6.32"
+    "yjs": "^13.6.33"
   }
 }
