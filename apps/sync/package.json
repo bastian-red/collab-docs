@@ -21,7 +21,7 @@
     "@docs/versioning": "workspace:*",
     "@hocuspocus/extension-redis": "^4.11.0",
     "@hocuspocus/server": "^4.11.0",
-    "ioredis": "^5.4.1",
+    "ioredis": "^5.4.2",
     "y-protocols": "^1.0.6",
     "yjs": "^13.6.33"
   },
