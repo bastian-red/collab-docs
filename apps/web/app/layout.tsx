@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from 'next';
-import { Karla, Red_Hat_Mono, Spectral } from 'next/font/google';
+import localFont from 'next/font/local';
 import type { ReactNode } from 'react';
 
 import './globals.css';
@@ -22,33 +22,44 @@ import './globals.css';
  * - **Red Hat Mono** carries ids, byte sizes and `seq`, where columns of digits
  *   must not shuffle.
  *
- * ONE import statement, single-quoted, on purpose. `lib/identity.test.ts` and
- * `web/scripts/identity-distinct.mjs` parse it with the same regex; split it or
- * switch to double quotes and the cross-repo check reads zero faces from this repo
- * and reports success while checking nothing.
+ * The faces are self-hosted latin-subset woff2 files, committed in
+ * `app/fonts/<Face>/` beside their SIL Open Font License. `next/font/google`
+ * downloads them during `next build` instead, and CI failed on that fetch
+ * intermittently: a build that depends on a third party is not reproducible.
+ * `lib/identity.test.ts` and `web/scripts/identity-distinct.mjs` read the face
+ * names from the single-quoted `./fonts/<Face>/` paths below, so keep that shape.
  */
-const prose = Spectral({
-  subsets: ['latin'],
+const prose = localFont({
+  src: [
+    { path: './fonts/Spectral/spectral-latin-400-normal.woff2', weight: '400', style: 'normal' },
+    { path: './fonts/Spectral/spectral-latin-400-italic.woff2', weight: '400', style: 'italic' },
+    { path: './fonts/Spectral/spectral-latin-600-normal.woff2', weight: '600', style: 'normal' },
+    { path: './fonts/Spectral/spectral-latin-600-italic.woff2', weight: '600', style: 'italic' },
+  ],
   display: 'swap',
   variable: '--font-prose',
-  // 400 body, 400 italic emphasis, 600 headings and titles. Every unused weight
-  // is a file a reader downloads and never sees.
-  weight: ['400', '600'],
-  style: ['normal', 'italic'],
+  // A serif, so its metric-matched fallback is one too.
+  adjustFontFallback: 'Times New Roman',
 });
 
-const ui = Karla({
-  subsets: ['latin'],
+const ui = localFont({
+  src: [
+    { path: './fonts/Karla/karla-latin-wght-normal.woff2', weight: '200 800', style: 'normal' },
+  ],
   display: 'swap',
   variable: '--font-ui',
-  weight: ['400', '500', '700'],
 });
 
-const mono = Red_Hat_Mono({
-  subsets: ['latin'],
+const mono = localFont({
+  src: [
+    {
+      path: './fonts/Red_Hat_Mono/red-hat-mono-latin-wght-normal.woff2',
+      weight: '300 700',
+      style: 'normal',
+    },
+  ],
   display: 'swap',
   variable: '--font-mono',
-  weight: ['400'],
 });
 
 export const metadata: Metadata = {
