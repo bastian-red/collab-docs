@@ -799,7 +799,10 @@ a.doc-title:hover {
   display: none;
 }
 
+/* Positioned, so screen-reader-only text inside (absolutely positioned) scrolls with
+   the content instead of escaping the box and widening the page on a phone. */
 .toolbar {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 2px;

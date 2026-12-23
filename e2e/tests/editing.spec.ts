@@ -99,6 +99,9 @@ test.describe('two people in one document', () => {
     await signIn(page);
     await page.getByRole('button', { name: 'New document' }).click();
     await expect(page.getByRole('heading', { level: 1, name: 'Untitled document' })).toBeVisible();
+    // Synced first: the toolbar appears with the socket and pushes the title down, and
+    // a click aimed at Save before that lands where the button no longer is.
+    await expect(page.getByText('Synced', { exact: true })).toBeVisible();
     const title = unique('Renamed');
     await page.getByRole('button', { name: /^Rename/u }).click();
     await page.getByLabel('Document title').fill(title);
