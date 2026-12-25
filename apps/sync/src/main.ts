@@ -21,7 +21,7 @@ import {
   HandshakeRefused,
   type AccessLookup,
 } from './auth.js';
-import { connectDependencies, type Dependencies } from './boot.js';
+import { connectDependencies, relayClient, type Dependencies } from './boot.js';
 import { loadConfig, type SyncConfig } from './config.js';
 import { checkHealth, statusCodeFor } from './health.js';
 import { mountRoutes } from './http.js';
@@ -83,7 +83,7 @@ export async function start(config: SyncConfig, dependencies: Dependencies): Pro
         // Duplicated from the connection we already opened and proved, rather
         // than dialled again from the URL: one place where a bad REDIS_URL
         // fails, and it is boot.
-        redis: redis.duplicate(),
+        createClient: () => relayClient(redis),
         prefix: 'collab',
         identifier: `sync-${config.port}`,
       }),
@@ -267,7 +267,11 @@ async function main(): Promise<void> {
     // and the version cuts. Closing without them loses no DATA -- the log has it
     // -- but leaves every document to replay its whole log on next load.
     server.hocuspocus.flushPendingStores();
-    await server.destroy();
+    // Redis can go away while this closes it. That is no reason to exit with an error:
+    // the log already has every edit, and the relay ends here anyway.
+    await server.destroy().catch((error: unknown) => {
+      console.error('[sync] closing the relay failed:', error);
+    });
     await dependencies.close();
     process.exit(0);
   };

@@ -50,6 +50,27 @@ function redisClient(url: string, role: string, onError: (error: Error) => void)
   return client;
 }
 
+/**
+ * One connection for the relay between replicas.
+ *
+ * `@hocuspocus/extension-redis` answers another replica with a `publish` whose promise
+ * it drops. If Redis goes down at that moment, the rejection has no handler and Node
+ * ends the process, with everybody connected to it. So every publish gets a handler
+ * here. The promise returned is the same one, and callers that await it still see the
+ * failure. The extension syncs again by itself when Redis is back.
+ */
+export function relayClient(redis: Redis): Redis {
+  const client = redis.duplicate();
+  client.on('error', (error) => console.error(`[sync] redis(relay): ${error.message}`));
+  const publish = client.publish.bind(client) as (...args: unknown[]) => Promise<number>;
+  client.publish = ((...args: unknown[]) => {
+    const sent = publish(...args);
+    sent.catch(() => undefined);
+    return sent;
+  }) as Redis['publish'];
+  return client;
+}
+
 export async function connectDependencies(config: SyncConfig): Promise<Dependencies> {
   // Named so the teardown below can close whatever got as far as existing,
   // regardless of which step threw.
