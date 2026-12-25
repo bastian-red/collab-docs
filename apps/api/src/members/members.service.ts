@@ -138,9 +138,7 @@ export class MembersService {
         });
       } catch (error) {
         // If this ever fires, two owners were about to exist and the
-        // transaction is the thing that stopped it. `violatedUniqueIndex`
-        // rather than the name alone: Prisma reports this partial index as
-        // `meta.target: ["document_id"]`, never as its name.
+        // transaction is the thing that stopped it.
         if (violatedUniqueIndex(error, ONE_OWNER_PER_DOCUMENT)) {
           throw new DomainError('CONFLICT', 'This document already has an owner.');
         }

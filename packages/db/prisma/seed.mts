@@ -51,10 +51,8 @@ import { idSchema } from '@docs/shared';
 import { hashPassword } from '@docs/shared/server';
 import * as Y from 'yjs';
 
+import { createPrismaClient } from '../src/client.js';
 import { PrismaDocumentRepository } from '../src/document-repository.mjs';
-import pkg from '../generated/client/index.js';
-
-const { PrismaClient } = pkg;
 
 // --- The constants the scripts read. One line each, single quotes, no template
 // literals: `sed -n "s/^const NAME = '\([^']*\)';.*/\1/p"` is what reads them.
@@ -105,7 +103,7 @@ function seedId(kind: string, name: string): string {
   return `c${kind}${name}${'0'.repeat(40)}`.slice(0, 25);
 }
 
-const prisma = new PrismaClient();
+const prisma = createPrismaClient();
 const repository = new PrismaDocumentRepository(prisma);
 
 const USERS = [
@@ -331,7 +329,7 @@ async function cutVersion(
         id: seedId('version', `${n}${documentId.slice(1, 12)}`),
         documentId,
         n,
-        state: Buffer.from(encodeState(doc)),
+        state: Uint8Array.from(encodeState(doc)),
         kind,
         label,
         authorId,
@@ -439,7 +437,7 @@ async function main(): Promise<void> {
         // The encoded state of an empty Y.Doc, so no read path has to branch on
         // "has this ever been saved". Two bytes, and never zero:
         // CHECK (octet_length(state) > 0).
-        state: Buffer.from(encodeState(new Y.Doc())),
+        state: Uint8Array.from(encodeState(new Y.Doc())),
         members: {
           create: [
             { userId: seedId('user', 'iris'), role: 'OWNER' },

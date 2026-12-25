@@ -79,12 +79,23 @@
       "dependsOn": ["build", "^build"],
       "outputs": ["coverage/**"]
     },
+    // `prisma generate` writes TypeScript into src/, which tsc reads. A cached build
+    // has to bring the client back along with dist/, and typecheck waits for it.
+    "@docs/db#build": {
+      "dependsOn": ["^build"],
+      "outputs": ["dist/**", "src/generated/**"]
+    },
+    "@docs/db#typecheck": {
+      "dependsOn": ["build"]
+    },
     "test:integration": {
       "dependsOn": ["^build"],
       "cache": false
     },
+    // The seed runs from src/, which needs the generated client. Installing no longer
+    // makes one, so on a fresh clone `pnpm db:seed` has to.
     "seed": {
-      "dependsOn": ["^build"],
+      "dependsOn": ["build"],
       "cache": false
     },
     "migrate:deploy": {

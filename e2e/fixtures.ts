@@ -56,6 +56,26 @@ export async function signIn(page: Page, email = DEMO_EMAIL, next?: string) {
   await page.waitForURL((url) => !url.pathname.startsWith('/sign-in'));
 }
 
+/**
+ * Load again when the page being left cancelled the load.
+ *
+ * Next's router writes to `history` a second time after a server action, once its
+ * follow-up fetch lands, and Firefox drops a document load that started in between
+ * (`NS_BINDING_ABORTED`). Only a script moves that fast. Any other failure is thrown.
+ */
+function repeatAbortedLoads(page: Page): void {
+  const goto = page.goto.bind(page);
+  page.goto = async (...args) => {
+    for (let attempt = 1; ; attempt += 1) {
+      try {
+        return await goto(...args);
+      } catch (error) {
+        if (attempt === 3 || !String(error).includes('NS_BINDING_ABORTED')) throw error;
+      }
+    }
+  };
+}
+
 /** Open the seeded demo document from the list, and wait for the socket, not just the render. */
 export async function openDemoDocument(page: Page) {
   await page.goto('/');
@@ -80,6 +100,7 @@ export function editorOf(page: Page) {
 export async function asPerson(browser: Browser, email: string): Promise<Page> {
   const context = await browser.newContext();
   const page = await context.newPage();
+  repeatAbortedLoads(page);
   await signIn(page, email);
   return page;
 }
@@ -179,6 +200,10 @@ export async function controllableNetwork(page: Page) {
  * rendered by the server. Auto-applied, so no spec can forget it.
  */
 export const test = base.extend<{ failOnPageError: void }>({
+  page: async ({ page }, use) => {
+    repeatAbortedLoads(page);
+    await use(page);
+  },
   failOnPageError: [
     async ({ page }, use) => {
       const errors: string[] = [];

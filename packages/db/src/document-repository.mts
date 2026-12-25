@@ -17,9 +17,8 @@
  * what makes that a compile error rather than a convention. `export-map.test.ts`
  * pins it.
  *
- * It is also the only place in the repository where `Uint8Array` becomes
- * `Buffer`. Everything above it speaks `Uint8Array`, because `Buffer` semantics
- * would leak into a service that has to run in a browser bundle too.
+ * Bytes are `Uint8Array` on both sides of this file. What crosses it is always a
+ * copy, for the reason `toBytes` gives.
  */
 import type {
   CompactionWrite,
@@ -30,26 +29,19 @@ import type {
 } from '@docs/doc-store';
 
 // Type-only, so this file emits no runtime import at all: the adapter needs the
-// client's SHAPE, never its constructor. Which also sidesteps the named-export
-// interop question entirely -- Prisma's generated client is CommonJS built by
-// assignment, and `import { PrismaClient }` from an ES module depends on
-// cjs-module-lexer being able to see through that.
-import type { PrismaClient } from '../generated/client/index.js';
+// client's SHAPE, never its constructor.
+import type { PrismaClient } from './generated/client.js';
 
 /**
- * Prisma hands back a `Buffer`, which IS a `Uint8Array` -- and is also a view
- * into a shared allocation pool. Passing one upward would make `byteLength`
- * mean "this slice" while `buffer.byteLength` means "the pool", and a caller
- * that reached for the underlying `ArrayBuffer` would read somebody else's
- * bytes. The copy is one allocation per load and removes the whole class.
+ * A copy that owns its memory, used in both directions.
+ *
+ * A `Uint8Array` can be a view into a larger allocation. Passing one on would make
+ * `byteLength` mean "this slice" while `buffer.byteLength` means the whole
+ * allocation, and a caller that reached for the underlying `ArrayBuffer` would read
+ * somebody else's bytes. One allocation per call removes the whole class.
  */
-function toBytes(value: Uint8Array): Uint8Array {
+function toBytes(value: Uint8Array): Uint8Array<ArrayBuffer> {
   return Uint8Array.from(value);
-}
-
-/** The mirror image, at the same boundary. */
-function toBuffer(value: Uint8Array): Buffer {
-  return Buffer.from(value);
 }
 
 export class PrismaDocumentRepository implements DocumentRepository {
@@ -119,7 +111,7 @@ export class PrismaDocumentRepository implements DocumentRepository {
       }
 
       await tx.documentUpdate.create({
-        data: { documentId, seq, update: toBuffer(update), authorId },
+        data: { documentId, seq, update: toBytes(update), authorId },
       });
 
       return seq;
@@ -153,7 +145,7 @@ export class PrismaDocumentRepository implements DocumentRepository {
       this.prisma.document.update({
         where: { id: write.documentId },
         data: {
-          state: toBuffer(write.state),
+          state: toBytes(write.state),
           stateSeq: write.stateSeq,
           contentText: write.contentText,
         },

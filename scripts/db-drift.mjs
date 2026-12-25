@@ -71,14 +71,20 @@ try {
       'prisma',
       'migrate',
       'diff',
-      '--from-url',
-      databaseUrl,
+      '--from-config-datasource',
       // Relative to `cwd` below, which is packages/db.
-      '--to-schema-datamodel',
+      '--to-schema',
       'prisma/schema.prisma',
       '--script',
     ],
-    { cwd: dbPackage, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] },
+    {
+      cwd: dbPackage,
+      // prisma.config.ts reads this name. Set to the database checked in part 2, so
+      // both halves are about the same one.
+      env: { ...process.env, DIRECT_DATABASE_URL: databaseUrl },
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+    },
   );
 } catch (error) {
   // Stderr is reported rather than discarded: a prisma that cannot reach the
@@ -97,14 +103,10 @@ if (meaningful !== '' && !/this is an empty migration/iu.test(meaningful)) {
 
 // --- 2. The objects Prisma's datamodel cannot see --------------------------
 
-const { PrismaClient } = await import(join(dbPackage, 'generated', 'client', 'index.js')).then(
-  (module) => module.default ?? module,
-);
-const { DOCUMENT_SEARCH_VECTOR, CHECK_CONSTRAINTS, Prisma, UNIQUE_INDEXES } = await import(
-  join(dbPackage, 'dist', 'index.js')
-).then((module) => module.default ?? module);
+const { DOCUMENT_SEARCH_VECTOR, CHECK_CONSTRAINTS, Prisma, UNIQUE_INDEXES, createPrismaClient } =
+  await import(join(dbPackage, 'dist', 'index.js')).then((module) => module.default ?? module);
 
-const prisma = new PrismaClient({ datasources: { db: { url: databaseUrl } } });
+const prisma = createPrismaClient({ url: databaseUrl });
 try {
   const constraints = await prisma.$queryRaw`
     SELECT conname FROM pg_constraint WHERE contype = 'c'
@@ -155,18 +157,19 @@ try {
   //
   // So the plan is read, with every alternative access path disabled. If the
   // planner cannot reach `documents_search_idx` even when a sequential scan is
-  // forbidden, the expression does not match. The settings are session-local and
-  // this connection is discarded immediately after.
-  await prisma.$executeRawUnsafe('SET enable_seqscan = off');
-  await prisma.$executeRawUnsafe('SET enable_indexscan = off');
-  await prisma.$executeRawUnsafe('SET enable_indexonlyscan = off');
-
+  // forbidden, the expression does not match. One transaction, because the
+  // settings belong to a connection and the client holds a pool of them.
   const vector = Prisma.raw(DOCUMENT_SEARCH_VECTOR);
-  const plan = await prisma.$queryRaw`
-    EXPLAIN (FORMAT TEXT)
-    SELECT "id" FROM "documents", websearch_to_tsquery('english', 'probe') q
-     WHERE (${vector}) @@ q
-  `;
+  const plan = await prisma.$transaction(async (tx) => {
+    await tx.$executeRawUnsafe('SET LOCAL enable_seqscan = off');
+    await tx.$executeRawUnsafe('SET LOCAL enable_indexscan = off');
+    await tx.$executeRawUnsafe('SET LOCAL enable_indexonlyscan = off');
+    return tx.$queryRaw`
+      EXPLAIN (FORMAT TEXT)
+      SELECT "id" FROM "documents", websearch_to_tsquery('english', 'probe') q
+       WHERE (${vector}) @@ q
+    `;
+  });
   const planText = plan.map((row) => row['QUERY PLAN']).join('\n');
   if (!planText.includes('documents_search_idx')) {
     fail(

@@ -1,24 +1,15 @@
 /**
  * The names Postgres will use when it refuses a write.
  *
- * Catch blocks match on these, never on the message text. Postgres owns the
- * wording and changes it between minor versions; the constraint name is ours and
- * is set explicitly in the migration.
- *
- * Two vocabularies, because two clients report the same violation differently:
- * Prisma's typed client raises `PrismaClientKnownRequestError` with a `code` like
- * `P2002`, while `$queryRaw` surfaces the SQLSTATE (`23505`) instead. A predicate
- * that only reads one of them is right half the time -- and project004 shipped
- * exactly that bug, where every budget conflict became a 500 while its unit
- * tests passed against a fixture no client ever produces.
+ * Catch blocks look for these, never for the wording around them. Postgres owns
+ * the wording and changes it between versions; the constraint name is ours and is
+ * set explicitly in the migration.
  */
 
-// --- Prisma's typed client -------------------------------------------------
-export const PRISMA_UNIQUE_VIOLATION = 'P2002';
-export const PRISMA_FOREIGN_KEY_VIOLATION = 'P2003';
+/** Prisma's own code for "no row to update". It has no Postgres error behind it. */
 export const PRISMA_NOT_FOUND = 'P2025';
 
-// --- SQLSTATE, as seen through $queryRaw -----------------------------------
+// --- SQLSTATE, from the Postgres error Prisma carries ----------------------
 export const PG_UNIQUE_VIOLATION = '23505';
 export const PG_FOREIGN_KEY_VIOLATION = '23503';
 export const PG_CHECK_VIOLATION = '23514';
@@ -81,42 +72,6 @@ export const UNIQUE_INDEXES = Object.freeze({
   VERSION_N_UNIQUE,
   SHARE_LINK_TOKEN_UNIQUE,
   USER_EMAIL_UNIQUE,
-});
-
-/**
- * The COLUMNS each unique index covers, as Postgres names them.
- *
- * This exists because the constraint NAME is not what the typed client reports.
- * Measured against `@prisma/client@5.22.0` and this schema on 2026-08-26, by
- * provoking each violation and printing `error.meta`:
- *
- *     users_email_key                       target: ["email"]
- *     document_versions_document_id_n_key   target: ["document_id","n"]
- *     document_members_one_owner            target: ["document_id"]
- *     share_links_token_key                 target: ["token"]
- *     document_updates_pkey                 target: ["document_id","seq"]
- *
- * Not one of them is the index's name, and the message text does not carry it
- * either -- it reads `Unique constraint failed on the fields: (...)`. So a catch
- * block matching on the name is a catch block that never fires, and the symptom
- * is a 500 where a 409 belonged: a duplicate sign-up reported as a server fault.
- * That is exactly the bug this project's integration lane found in
- * `AuthService.signUp`, and it was invisible to a unit test written against the
- * shape `$queryRaw` produces.
- *
- * `$queryRaw` is the other half and it behaves the opposite way: no `code`, no
- * `meta`, and the constraint NAME inside the message. `violatedUniqueIndex` in
- * `errors.ts` reads both, which is the only way to be right for both clients.
- *
- * Columns are database names (snake_case, after `@map`), because that is what
- * Prisma reports here. Do not "correct" them to the Prisma field names.
- */
-export const UNIQUE_INDEX_COLUMNS: Readonly<Record<string, readonly string[]>> = Object.freeze({
-  [ONE_OWNER_PER_DOCUMENT]: Object.freeze(['document_id']),
-  [UPDATE_SEQ_PRIMARY_KEY]: Object.freeze(['document_id', 'seq']),
-  [VERSION_N_UNIQUE]: Object.freeze(['document_id', 'n']),
-  [SHARE_LINK_TOKEN_UNIQUE]: Object.freeze(['token']),
-  [USER_EMAIL_UNIQUE]: Object.freeze(['email']),
 });
 
 /**

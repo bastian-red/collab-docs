@@ -17,7 +17,7 @@ export default tseslint.config(
       '**/coverage/**',
       '**/playwright-report/**',
       '**/test-results/**',
-      'packages/db/generated/**',
+      'packages/db/src/generated/**',
       'design-canvas/**',
       '**/next-env.d.ts',
     ],
@@ -83,7 +83,12 @@ export default tseslint.config(
      * points nowhere near the import (docs/CODESTYLE.md 7).
      */
     files: ['apps/api/src/**/*.ts', 'apps/api/test/**/*.ts'],
-    rules: { '@typescript-eslint/consistent-type-imports': 'off' },
+    rules: {
+      '@typescript-eslint/consistent-type-imports': 'off',
+      // It does not see a value whose only use is inside a parameter decorator, which
+      // is how every schema here reaches its pipe. `no-unused-vars` does.
+      'no-useless-assignment': 'off',
+    },
   },
   {
     // Seeds, scripts, tests and the E2E suite may talk to stdout.

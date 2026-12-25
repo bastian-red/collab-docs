@@ -62,9 +62,9 @@ describe('loadConfig', () => {
       loadConfig(broken);
     } catch (error) {
       const message = (error as Error).message;
-      expect(message).toContain('DATABASE_URL');
-      expect(message).toContain('REDIS_URL');
-      expect(message).toContain('AUTH_SECRET');
+      expect(message).toContain('DATABASE_URL: Required');
+      expect(message).toContain('REDIS_URL: Required');
+      expect(message).toContain('AUTH_SECRET: Required');
     }
   });
 

@@ -158,6 +158,12 @@ describe('sign up and sign in', () => {
       fields: ['password'],
     });
   });
+
+  it('names the missing fields when there is no body at all', async () => {
+    const reply = await call(harness, 'POST', '/auth/sign-in');
+    expect(reply.status).toBe(400);
+    expect(reply.body).toMatchObject({ code: 'INVALID', fields: ['email', 'password'] });
+  });
 });
 
 describe('the auth budget', () => {

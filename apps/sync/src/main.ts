@@ -7,6 +7,7 @@
  * process the sockets are on, or a replica whose websocket handling is wedged
  * reports healthy from a listener that has nothing to do.
  */
+import { pingDatabase } from '@docs/db';
 import { documentFingerprint, docFromState, loadDocument } from '@docs/doc-store';
 import { Redis as RedisExtension } from '@hocuspocus/extension-redis';
 import { Server } from '@hocuspocus/server';
@@ -159,7 +160,7 @@ export async function start(config: SyncConfig, dependencies: Dependencies): Pro
       const body = await checkHealth({
         version: config.appVersion,
         startedAt,
-        query: () => prisma.$queryRaw`SELECT 1`,
+        query: () => pingDatabase(prisma),
         redis,
         probeSubscriber,
         counts: () => ({

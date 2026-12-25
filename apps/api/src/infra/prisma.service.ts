@@ -1,11 +1,11 @@
 /**
  * The Prisma client, as a Nest provider with a real lifecycle.
  *
- * `onModuleInit` connects **eagerly**. Prisma's default is to connect on the
+ * `onModuleInit` runs a query. Prisma's default is to connect on the
  * first query, which turns "the database is unreachable" into an error on
  * whichever request happened to arrive first: a user-facing 500 for an
- * operational fact that was true before the process started. Connecting at boot
- * means the process fails to start instead, with the host in the message.
+ * operational fact that was true before the process started. Asking at boot
+ * means the process fails to start instead, with the reason in the message.
  *
  * `onModuleDestroy` disconnects, so a `SIGTERM` during a restart returns the pool
  * rather than leaving Postgres to time the connections out.
@@ -17,7 +17,7 @@
  * cannot even be resolved from this CommonJS package.
  */
 import { Inject, Injectable, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
-import { createPrismaClient, type PrismaClient } from '@docs/db';
+import { createPrismaClient, pingDatabase, type PrismaClient } from '@docs/db';
 
 import { API_CONFIG, type ApiConfig } from '../config/config';
 
@@ -31,16 +31,13 @@ export class PrismaService implements OnModuleInit, OnModuleDestroy {
   // records `undefined`, and injection fails at runtime with an error pointing
   // nowhere near the import. See docs/CODESTYLE.md.
   constructor(@Inject(API_CONFIG) config: ApiConfig) {
-    // Composition rather than `extends PrismaClient`. The generated client is
-    // emitted into `packages/db/generated/` and is not a stable base class to
-    // inherit from across a `pnpm deploy --prod` layer that rebuilds
-    // node_modules; `createPrismaClient` is the one place that knows where it
-    // lives.
+    // Composition rather than `extends PrismaClient`: `createPrismaClient` is the
+    // one place that knows how a client is built.
     this.client = createPrismaClient({ url: config.databaseUrl });
   }
 
   async onModuleInit(): Promise<void> {
-    await this.client.$connect();
+    await pingDatabase(this.client);
   }
 
   async onModuleDestroy(): Promise<void> {

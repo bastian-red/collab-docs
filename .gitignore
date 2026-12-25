@@ -32,7 +32,7 @@ npm-debug.log*
 
 # Prisma client is generated into the package (see schema.prisma) and rebuilt
 # by `pnpm db:generate`; it is a build output, not source.
-packages/db/generated/
+packages/db/src/generated/
 
 # The design canvas's published bundle. 2.5 MB of generated single-file HTML with
 # the editor runtime and its assets inlined as base64 -- a build output by every

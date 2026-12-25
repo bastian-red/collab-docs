@@ -44,11 +44,8 @@ export class AuthService {
       });
       return user;
     } catch (error) {
-      // Never on the message text: Postgres owns the wording and changes it
-      // between minor versions. `violatedUniqueIndex` and not the name alone,
-      // because the typed client reports `meta.target: ["email"]` and never
-      // `users_email_key` -- a name-only check made this branch dead code and
-      // every duplicate sign-up a 500. The integration lane is what found it.
+      // By constraint name, never by the wording around it: Postgres owns the
+      // wording and changes it between minor versions.
       if (violatedUniqueIndex(error, USER_EMAIL_UNIQUE)) {
         throw new DomainError('CONFLICT', 'That email address is already registered.');
       }

@@ -121,7 +121,7 @@ own, so `turbo run dev` directly starts an API with no secret.
 
 | Lane | Command | What it needs |
 |---|---|---|
-| Gate (632 unit tests, plus the four design gates) | `pnpm test` | nothing |
+| Gate (640 unit tests, plus the four design gates) | `pnpm test` | nothing |
 | Environment contract | `pnpm env:contract` | nothing |
 | Schema drift and seed check | `pnpm db:drift`, `pnpm db:seed:check` | Postgres |
 | Integration (two sync replicas + the API graph) | `pnpm test:integration` | Postgres, Redis |
@@ -151,7 +151,7 @@ build cache key.
 
 ```
 apps/web            Next.js 16: the editor island, document list, versions, sharing, /status
-apps/api            NestJS: documents, folders, members, share links, search, versions (read)
+apps/api            NestJS 11: documents, folders, members, share links, search, versions (read)
 apps/sync           Hocuspocus: the CRDT stream, the append-only log, diffs, manual versions
 services/doc-store  append, compaction and replay, pure, over a port
 services/doc-access the permission matrix and share-link resolution, pure

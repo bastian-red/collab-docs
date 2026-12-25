@@ -141,7 +141,7 @@ export class DocumentsService {
         // `CHECK (octet_length(state) > 0)` refuses the latter, and a row that
         // slipped past it would load as a document the sync server cannot
         // decode.
-        state: Buffer.from(emptyDocumentStateBytes()),
+        state: emptyDocumentStateBytes(),
         members: { create: { userId, role: 'OWNER' } },
       },
       select: DETAIL_SELECT,

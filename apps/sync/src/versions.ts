@@ -61,7 +61,7 @@ export class PrismaVersionStore implements VersionStore {
       data: {
         documentId: input.documentId,
         n: input.n,
-        state: Buffer.from(input.state),
+        state: Uint8Array.from(input.state),
         kind: input.kind,
         label: input.label,
         authorId: input.authorId,
@@ -227,10 +227,6 @@ export async function cutManualVersion(
         bytes: state.byteLength,
       };
     } catch (error) {
-      // `violatedUniqueIndex`, not the constraint name alone. The typed client
-      // reports `meta.target: ["document_id","n"]` and never the index name, so
-      // a name-only check would never fire -- and this retry, which is the whole
-      // reason two people can press Save at once, would silently never happen.
       const collided = violatedUniqueIndex(error, VERSION_N_UNIQUE);
       if (!collided || attempt === VERSION_ATTEMPTS) throw error;
     }

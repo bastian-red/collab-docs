@@ -1,28 +1,23 @@
 /**
  * How a Prisma client is made, in one place.
  *
- * Callers ask this package for a client rather than importing
- * `../generated/client` themselves. Three reasons, and the third is the one that
- * bites:
+ * Callers ask this package for a client rather than importing `./generated/client`
+ * themselves. Two reasons:
  *
- *   - The generated client lives at `packages/db/generated/`, NOT in
- *     `node_modules`, because `pnpm deploy --prod` in a Docker build rebuilds
- *     `node_modules` and drops a client generated there. Every consumer would
- *     otherwise have to know that relative path.
- *   - Log configuration is one decision, not one per app.
+ *   - The connection rules below are one decision, not one per app.
  *   - `apps/sync` is an ES module and this package is CommonJS. A factory
  *     function is a plain named export that `cjs-module-lexer` can see, so
- *     `import { createPrismaClient } from '@docs/db'` works from ESM. Reaching
- *     into the generated client from ESM does not: it is built by assignment and
- *     the lexer cannot always follow it.
+ *     `import { createPrismaClient } from '@docs/db'` works from ESM.
  */
-import { Prisma, PrismaClient } from '../generated/client';
+import { PrismaPg } from '@prisma/adapter-pg';
+
+import { Prisma, PrismaClient } from './generated/client';
 
 export type { PrismaClient };
 
 /**
  * Prisma's tagged-template helpers, re-exported so a caller never reaches into
- * `../generated/client` for them.
+ * `./generated/client` for them.
  *
  * `Prisma.sql` and `Prisma.raw` are what make a parameterised raw query
  * possible at all: the full-text search in `apps/api` has to interpolate
@@ -33,6 +28,9 @@ export type { PrismaClient };
  */
 export { Prisma };
 
+/** How long a query waits for a free connection, or for Postgres to answer at all. */
+const CONNECTION_TIMEOUT_MS = 10_000;
+
 export interface ClientOptions {
   /** Overrides `DATABASE_URL`, so a caller that already validated its config passes it in. */
   readonly url?: string;
@@ -40,9 +38,45 @@ export interface ClientOptions {
   readonly logQueries?: boolean;
 }
 
+/**
+ * The `pg` driver ignores `schema` and `connection_limit` in the URL, which Prisma's
+ * own engine used to read, and waits for a connection forever by default.
+ */
 export function createPrismaClient(options: ClientOptions = {}): PrismaClient {
+  const url = options.url ?? process.env.DATABASE_URL;
+  if (!url) throw new Error('DATABASE_URL is not set');
+  const params = new URL(url).searchParams;
+  const limit = Number(params.get('connection_limit'));
+
   return new PrismaClient({
-    ...(options.url === undefined ? {} : { datasources: { db: { url: options.url } } }),
+    adapter: new PrismaPg(
+      {
+        connectionString: url,
+        connectionTimeoutMillis: CONNECTION_TIMEOUT_MS,
+        ...(limit > 0 && { max: limit }),
+      },
+      { schema: params.get('schema') ?? undefined },
+    ),
     log: options.logQueries === true ? ['query', 'warn', 'error'] : ['warn', 'error'],
   });
+}
+
+/**
+ * Prove Postgres answers, or throw a sentence that says why. `$connect()` is not
+ * enough: with the `pg` driver it opens nothing and succeeds without a database.
+ */
+export async function pingDatabase(prisma: Pick<PrismaClient, '$queryRaw'>): Promise<void> {
+  try {
+    await prisma.$queryRaw`SELECT 1`;
+  } catch (error) {
+    const { code, meta } = error as {
+      code?: string;
+      meta?: { driverAdapterError?: { cause?: { originalMessage?: string; kind?: string } } };
+    };
+    const cause = meta?.driverAdapterError?.cause;
+    throw new Error(
+      `Cannot reach Postgres: ${cause?.originalMessage ?? cause?.kind ?? code ?? String(error)}`,
+      { cause: error },
+    );
+  }
 }

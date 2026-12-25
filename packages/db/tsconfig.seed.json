@@ -3,5 +3,5 @@
   "compilerOptions": {
     "noEmit": true
   },
-  "include": ["prisma/seed.mts"]
+  "include": ["prisma/seed.mts", "prisma.config.ts"]
 }

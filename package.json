@@ -16,7 +16,7 @@
     "test:integration": "./scripts/integration.sh",
     "test:e2e": "./scripts/e2e.sh",
     "db:generate": "pnpm --filter @docs/db generate",
-    "db:migrate": "pnpm --filter @docs/db migrate:dev",
+    "db:migrate": "./scripts/with-env.sh pnpm --filter @docs/db migrate:dev",
     "db:deploy": "./scripts/with-env.sh turbo run migrate:deploy --filter=@docs/db",
     "db:seed": "./scripts/with-env.sh turbo run seed --filter=@docs/db",
     "db:seed:check": "./scripts/seed-check.sh",
@@ -34,13 +34,20 @@
     "pre-commit": "pnpm exec node scripts/pre-commit.mjs"
   },
   "devDependencies": {
-    "@eslint/js": "^9.17.0",
-    "eslint": "^9.17.0",
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.17.0",
     "globals": "^15.14.0",
     "prettier": "^3.10.3",
     "simple-git-hooks": "^2.14.0",
     "turbo": "^2.11.17",
     "typescript": "^5.6.3",
     "typescript-eslint": "^8.76.0"
+  },
+  "pnpm": {
+    "overrides": {
+      "@nestjs/cli>glob": "^14.0.6",
+      "@prisma/config>effect": "^3.22.1",
+      "prisma>mysql2": "^3.26.1"
+    }
   }
 }

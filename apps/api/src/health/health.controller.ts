@@ -27,6 +27,7 @@
  */
 import { Controller, Get, HttpStatus, Inject, Res } from '@nestjs/common';
 import { SkipThrottle } from '@nestjs/throttler';
+import { pingDatabase } from '@docs/db';
 import type { Health, HealthCheck } from '@docs/shared';
 import type { Response } from 'express';
 
@@ -62,9 +63,7 @@ export class HealthController {
   @Get()
   async health(@Res() response: Response): Promise<void> {
     const checks = await Promise.all([
-      timed('postgres', async () => {
-        await this.prisma.client.$queryRaw`SELECT 1`;
-      }),
+      timed('postgres', () => pingDatabase(this.prisma.client)),
       timed('redis', async () => {
         await this.redis.client.ping();
       }),

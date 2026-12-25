@@ -20,20 +20,17 @@
 // keep them.
 
 generator client {
-  // Generated INTO the package, not into node_modules. `pnpm deploy --prod` in a
-  // Docker build rebuilds node_modules and drops a client generated there, and
-  // the failure appears only in the image.
-  provider = "prisma-client-js"
-  output   = "../generated/client"
+  provider     = "prisma-client"
+  // TypeScript inside src/, so the package build compiles it like its own code and
+  // a production install (`pnpm deploy --prod`) copies it with the rest of dist/.
+  output       = "../src/generated"
+  moduleFormat = "cjs"
 }
 
+// The connection lives outside the schema: prisma.config.ts for migrations and
+// `createPrismaClient()` in src/client.ts for everything else.
 datasource db {
-  provider  = "postgresql"
-  url       = env("DATABASE_URL")
-  // Migrations cannot run through a transaction-mode pooler. Locally both names
-  // point at the same server; the split exists so it can be made without a code
-  // change.
-  directUrl = env("DIRECT_DATABASE_URL")
+  provider = "postgresql"
 }
 
 /// Who may do what to a document. Ordered strongest first; `services/doc-access`

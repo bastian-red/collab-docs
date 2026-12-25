@@ -12,7 +12,7 @@
  * instead of emitting it. So the listener goes on before anything can connect,
  * not after.
  */
-import { createPrismaClient, type PrismaClient } from '@docs/db';
+import { createPrismaClient, pingDatabase, type PrismaClient } from '@docs/db';
 import { PrismaDocumentRepository } from '@docs/db/documents';
 import { HEALTH_PROBE_CHANNEL } from '@docs/shared';
 import { Redis } from 'ioredis';
@@ -66,10 +66,10 @@ export async function connectDependencies(config: SyncConfig): Promise<Dependenc
 
   try {
     prisma = createPrismaClient({ url: config.databaseUrl });
-    // An explicit connect, so a bad DATABASE_URL fails here rather than on the
+    // A real query, so a bad DATABASE_URL fails here rather than on the
     // first document load, by which point a client is already waiting on a
     // socket that will never sync.
-    await prisma.$connect();
+    await pingDatabase(prisma);
 
     // After boot, an error on either connection is logged and not thrown: the
     // process is serving live sockets, and ioredis reconnects on its own. During

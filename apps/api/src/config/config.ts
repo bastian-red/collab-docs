@@ -110,7 +110,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ApiConfig {
     rateLimitAuth: positiveInt,
   });
 
-  const parsed = schema.safeParse({
+  const input = {
     nodeEnv: env.NODE_ENV,
     appVersion: env.APP_VERSION,
     port: env.PORT !== undefined && env.PORT.trim() !== '' ? env.PORT : env.API_PORT,
@@ -122,6 +122,11 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ApiConfig {
     shareLinkTtlHours: env.SHARE_LINK_TTL_HOURS,
     rateLimitGlobal: env.RATE_LIMIT_GLOBAL,
     rateLimitAuth: env.RATE_LIMIT_AUTH,
+  };
+  // Zod's own sentence for a missing value is about types. This one is for whoever
+  // is filling in .env.
+  const parsed = schema.safeParse(input, {
+    error: (issue) => (issue.input === undefined ? 'Required' : undefined),
   });
 
   if (!parsed.success) {

@@ -174,8 +174,6 @@ describe('cutManualVersion', () => {
       const collideIndex = this.collideOn.indexOf(input.n);
       if (collideIndex >= 0) {
         this.collideOn.splice(collideIndex, 1);
-        // The shape `$queryRaw` produces, which is the one the classifier has to
-        // read: no `code`, only the SQLSTATE and the constraint name in the text.
         this.rows.push({
           id: `race-${String(input.n)}`,
           n: input.n,
@@ -185,8 +183,20 @@ describe('cutManualVersion', () => {
           authorId: null,
           createdAt: new Date(0),
         });
-        throw new Error(
-          `23505 duplicate key value violates unique constraint "${VERSION_N_UNIQUE}"`,
+        // What Prisma throws, copied from a real one: see packages/db/src/errors.test.ts.
+        throw Object.assign(
+          new Error(`Unique constraint failed on the constraint: \`${VERSION_N_UNIQUE}\``),
+          {
+            code: 'P2002',
+            meta: {
+              driverAdapterError: {
+                cause: {
+                  originalCode: '23505',
+                  originalMessage: `duplicate key value violates unique constraint "${VERSION_N_UNIQUE}"`,
+                },
+              },
+            },
+          },
         );
       }
 
@@ -335,7 +345,7 @@ describe('cutManualVersion', () => {
     store.collideOn = [1, 2, 3];
     await expect(
       cutManualVersion({ documentId: DOCUMENT, label: 'mine', ...AUTHOR }, deps(store)),
-    ).rejects.toThrow(/23505/u);
+    ).rejects.toThrow(VERSION_N_UNIQUE);
   });
 
   it('does not retry an error that is not a version-number collision', async () => {

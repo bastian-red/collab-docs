@@ -67,8 +67,9 @@ jobs:
       - run: pnpm db:generate
       - run: pnpm test
       # Twice, the second time at UTC+14: a formatter that assumed UTC passes the
-      # first run and fails here.
-      - run: pnpm test
+      # first run and fails here. --force, because TZ is not part of turbo's cache key
+      # and the second run would otherwise replay the first.
+      - run: pnpm run test --force
         env:
           TZ: Pacific/Kiritimati
 

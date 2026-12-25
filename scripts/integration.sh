@@ -36,8 +36,9 @@ export SYNC_BASE_URL_2="${SYNC_BASE_URL_2:-http://localhost:4101}"
 # Both apps import workspace packages through their dist/ (the sync replicas run
 # under tsx, the API suite under vitest), and a CI checkout has none: the second
 # CI run died with ERR_MODULE_NOT_FOUND on @docs/doc-access. A local run that
-# had already built them hid it. Turbo makes this a cache hit when nothing changed.
-pnpm exec turbo run build --filter=@docs/sync^... --filter=@docs/api^... --output-logs=errors-only >/dev/null
+# had already built them hid it. The apps are built too: one API test runs their
+# dist/ without a database. Turbo makes this a cache hit when nothing changed.
+pnpm exec turbo run build --filter=@docs/sync --filter=@docs/api --output-logs=errors-only >/dev/null
 
 if [[ -z "${AUTH_SECRET:-}" ]]; then
   echo "AUTH_SECRET is not set. The sync server refuses to boot without it, and every" >&2
@@ -142,9 +143,9 @@ fi
 if [[ $API_ONLY -eq 0 ]]; then
   echo "integration: running the sync suite"
   if [[ $# -gt 0 ]]; then
-    pnpm --filter @docs/sync exec vitest run --config vitest.integration.config.ts "$@"
+    pnpm --filter @docs/sync exec vitest run --config vitest.integration.config.mts "$@"
   else
-    pnpm --filter @docs/sync exec vitest run --config vitest.integration.config.ts
+    pnpm --filter @docs/sync exec vitest run --config vitest.integration.config.mts
   fi
 fi
 
@@ -156,5 +157,5 @@ if [[ $# -eq 0 ]]; then
   pnpm --filter @docs/db exec tsx prisma/seed.mts >/dev/null
 
   echo "integration: running the API suite"
-  pnpm --filter @docs/api exec vitest run --config vitest.integration.config.ts
+  pnpm --filter @docs/api exec vitest run --config vitest.integration.config.mts
 fi

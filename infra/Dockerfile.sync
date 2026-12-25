@@ -8,7 +8,8 @@
 # second Dockerfile (docs/SPECS.md 2.1).
 
 FROM node:24-bookworm-slim AS base
-# openssl: Prisma's query engine links against it, and bookworm-slim ships without.
+# bookworm-slim ships neither. The Prisma CLI needs openssl for its schema engine,
+# and a TLS connection to Postgres needs the certificates.
 RUN apt-get update -qq \
   && apt-get install -y --no-install-recommends openssl ca-certificates \
   && rm -rf /var/lib/apt/lists/*
@@ -26,16 +27,15 @@ RUN pnpm fetch --ignore-scripts
 FROM fetch AS build
 COPY . .
 RUN pnpm install --frozen-lockfile --offline --ignore-scripts
-# The Prisma client is generated INTO packages/db/generated (schema.prisma says
-# why), so `pnpm deploy` below carries it along with the package.
-RUN pnpm --filter @docs/db run generate
+# Building @docs/db generates the Prisma client into src/ and compiles it to dist/,
+# so `pnpm deploy` below carries it along with the package.
 RUN pnpm exec turbo run build --filter=@docs/sync...
 
 FROM build AS prod-deps
 RUN pnpm --filter @docs/sync deploy --prod /prod/sync
 RUN test -f /prod/sync/dist/main.js || \
   (echo "prod-deps: /prod/sync/dist/main.js is missing after pnpm deploy." >&2 && exit 1)
-RUN test -d /prod/sync/node_modules/@docs/db/generated/client || \
+RUN test -d /prod/sync/node_modules/@docs/db/dist/generated || \
   (echo "prod-deps: the generated Prisma client did not survive pnpm deploy." >&2 && exit 1)
 
 # --- runtime ---------------------------------------------------------------

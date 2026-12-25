@@ -16,6 +16,6 @@
 export const EMPTY_DOCUMENT_STATE: readonly number[] = [0, 0];
 
 /** A fresh copy, because a Uint8Array handed to a caller is mutable. */
-export function emptyDocumentStateBytes(): Uint8Array {
+export function emptyDocumentStateBytes(): Uint8Array<ArrayBuffer> {
   return Uint8Array.from(EMPTY_DOCUMENT_STATE);
 }
