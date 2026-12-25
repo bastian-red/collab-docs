@@ -10,6 +10,21 @@ test.describe('signing in and out', () => {
       'That email address and password do not match.',
     );
     await expect(page).toHaveURL(/\/sign-in/u);
+    // React 19 clears a form after its action runs; `lib/submit-form.ts` prevents it.
+    await expect(page.getByLabel('Email')).toHaveValue(DEMO_EMAIL);
+  });
+
+  test('a refused sign-up keeps what was typed', async ({ page }) => {
+    await page.goto('/sign-up');
+    await page.getByLabel('Name').fill('Iris Again');
+    await page.getByLabel('Email').fill(DEMO_EMAIL);
+    await page.getByLabel('Password').fill('a-long-enough-password');
+    await page.getByRole('button', { name: 'Create account' }).click();
+    await expect(page.locator('.form-error')).toHaveText(
+      'That email address is already registered. Sign in instead.',
+    );
+    await expect(page.getByLabel('Name')).toHaveValue('Iris Again');
+    await expect(page.getByLabel('Email')).toHaveValue(DEMO_EMAIL);
   });
 
   test('an unknown address gets the identical sentence', async ({ page }) => {

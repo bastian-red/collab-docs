@@ -3,6 +3,7 @@
 import { useActionState } from 'react';
 
 import type { AuthFormState } from '../app/(auth)/actions';
+import { keepFields } from '../lib/submit-form';
 
 interface AuthFormProps {
   readonly mode: 'sign-in' | 'sign-up';
@@ -22,7 +23,7 @@ export function AuthForm({ mode, next, action }: AuthFormProps) {
   const [state, formAction, pending] = useActionState(action, { error: null });
 
   return (
-    <form className="auth-form" action={formAction}>
+    <form className="auth-form" action={formAction} onSubmit={keepFields(formAction)}>
       <input type="hidden" name="next" value={next} />
       {mode === 'sign-up' ? (
         <label className="field">
