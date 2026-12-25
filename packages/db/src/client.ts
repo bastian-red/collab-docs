@@ -53,6 +53,8 @@ export function createPrismaClient(options: ClientOptions = {}): PrismaClient {
       {
         connectionString: url,
         connectionTimeoutMillis: CONNECTION_TIMEOUT_MS,
+        // The adapter drops time zone offsets, so the session has to be in UTC.
+        options: '-c TimeZone=UTC',
         ...(limit > 0 && { max: limit }),
       },
       { schema: params.get('schema') ?? undefined },
