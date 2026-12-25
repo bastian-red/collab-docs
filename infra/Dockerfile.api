@@ -30,11 +30,15 @@ RUN pnpm install --frozen-lockfile --offline --ignore-scripts
 RUN pnpm exec turbo run build --filter=@docs/api...
 
 FROM build AS prod-deps
-RUN pnpm --filter @docs/api deploy --prod /prod/api
+# The pnpmfile leaves the Prisma CLI out. Migrations run from the `build` stage.
+RUN pnpm --filter @docs/api deploy --prod \
+  --global-pnpmfile /repo/infra/deploy.pnpmfile.cjs /prod/api
 RUN test -f /prod/api/dist/main.js || \
   (echo "prod-deps: /prod/api/dist/main.js is missing after pnpm deploy." >&2 && exit 1)
 RUN test -d /prod/api/node_modules/@docs/db/dist/generated || \
   (echo "prod-deps: the generated Prisma client did not survive pnpm deploy." >&2 && exit 1)
+RUN test -z "$(find /prod/api/node_modules/.pnpm -maxdepth 1 -name 'prisma@*')" || \
+  (echo "prod-deps: the Prisma CLI is back in the production tree." >&2 && exit 1)
 
 # --- runtime ---------------------------------------------------------------
 FROM node:24-bookworm-slim AS runtime

@@ -130,7 +130,8 @@ own, so `turbo run dev` directly starts an API with no secret.
 
 The pre-commit hook runs gitleaks, both contract checkers with their self-tests, and the gate lane.
 CI runs six jobs: quality, unit (twice, the second at `TZ=Pacific/Kiritimati`), integration,
-dev-smoke (with no job-level `env:` block, deliberately), e2e, and the three Docker image builds.
+dev-smoke (with no job-level `env:` block, deliberately), e2e, and the Docker images, which are built,
+started, used from two browsers and stopped (`scripts/images-smoke.sh`).
 
 ## Configuration
 

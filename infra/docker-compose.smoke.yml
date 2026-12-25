@@ -1,0 +1,21 @@
+# Used by scripts/images-smoke.sh on top of docker-compose.yml. No fixed container
+# names and no volumes, so the smoke run never meets the development stack's data.
+services:
+  postgres:
+    container_name: !reset null
+    volumes: !reset []
+    tmpfs: ['/var/lib/postgresql/data']
+  redis:
+    container_name: !reset null
+    volumes: !reset []
+    tmpfs: ['/data']
+  migrate:
+    container_name: !reset null
+  api:
+    container_name: !reset null
+  sync:
+    container_name: !reset null
+  sync-2:
+    container_name: !reset null
+  web:
+    container_name: !reset null

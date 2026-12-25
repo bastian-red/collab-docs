@@ -204,7 +204,7 @@ jobs:
           retention-days: 7
 
   images:
-    name: Docker images build
+    name: Docker images build, run and stop
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -214,15 +214,27 @@ jobs:
         with:
           context: .
           file: infra/Dockerfile.api
-          push: false
+          load: true
+          tags: collab-api
           cache-from: type=gha,scope=api
           cache-to: type=gha,mode=max,scope=api
+      # The api image's build stage, which still has the Prisma CLI.
+      - name: migrate
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: infra/Dockerfile.api
+          target: build
+          load: true
+          tags: collab-migrate
+          cache-from: type=gha,scope=api
       - name: sync
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           file: infra/Dockerfile.sync
-          push: false
+          load: true
+          tags: collab-sync
           cache-from: type=gha,scope=sync
           cache-to: type=gha,mode=max,scope=sync
       - name: web
@@ -230,6 +242,22 @@ jobs:
         with:
           context: .
           file: infra/Dockerfile.web
-          push: false
+          load: true
+          tags: collab-web
           cache-from: type=gha,scope=web
           cache-to: type=gha,mode=max,scope=web
+      - run: docker image ls --filter 'reference=collab-*'
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: 9.15.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @docs/e2e exec playwright install --with-deps chromium
+      - name: Set up .env the way the README says
+        run: |
+          cp .env.example .env
+          sed -i "s|^AUTH_SECRET=|AUTH_SECRET=$(openssl rand -base64 32)|" .env
+      - run: ./scripts/images-smoke.sh
