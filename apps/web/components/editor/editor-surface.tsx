@@ -119,7 +119,7 @@ export default function EditorSurface({
     const offline = new IndexeddbPersistence(offlineStoreName(documentId), doc);
 
     let signals: ProviderSignals = {
-      socket: 'connecting',
+      socket: 'opening',
       synced: false,
       unsyncedChanges: 0,
       refusal: null,
@@ -134,8 +134,11 @@ export default function EditorSurface({
       name: documentRoom(documentId),
       document: doc,
       token: fetchToken,
-      onStatus: ({ status }) =>
-        emit({ socket: status, ...(status === 'connected' ? {} : { synced: false }) }),
+      onStatus: ({ status }) => {
+        // The first attempt is the page opening. Only a failure of it is news.
+        if (signals.socket === 'opening' && status === 'connecting') return;
+        emit({ socket: status, ...(status === 'connected' ? {} : { synced: false }) });
+      },
       onSynced: ({ state }) => emit({ synced: state }),
       onUnsyncedChanges: ({ number }) => emit({ unsyncedChanges: number }),
       onAuthenticationFailed: ({ reason }) => {

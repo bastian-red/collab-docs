@@ -15,10 +15,20 @@
  * and no useful message.
  */
 import { sessionUserSchema, signInSchema, type SessionUser } from '@docs/shared';
-import NextAuth from 'next-auth';
+import NextAuth, { CredentialsSignin } from 'next-auth';
 import Credentials from 'next-auth/providers/credentials';
 
 import { ApiError, apiFetch } from './lib/api';
+
+/**
+ * The sign-in was not judged: the API is down, or it refused to count one more attempt.
+ * Not a hint about the account, so the form may say it.
+ */
+export class SignInNotChecked extends CredentialsSignin {
+  constructor(override readonly code: 'busy' | 'unavailable') {
+    super();
+  }
+}
 
 /**
  * Auth.js turns anything thrown out of `authorize` into a generic
@@ -37,12 +47,12 @@ async function verifyCredentials(raw: unknown): Promise<SessionUser | null> {
     });
   } catch (error) {
     // A 400 is a wrong password and not worth a log line. Anything else is the API
-    // unreachable or off-contract, which whoever reads the logs needs to see: the
-    // symptom in the browser is identical, which is exactly why the log matters.
-    if (!(error instanceof ApiError) || error.code !== 'INVALID') {
-      console.error('[web] sign-in could not be completed:', error);
-    }
-    return null;
+    // unreachable or off-contract, which whoever reads the logs needs to see, and
+    // telling the reader their password is wrong would send them to change it.
+    if (error instanceof ApiError && error.code === 'INVALID') return null;
+    console.error('[web] sign-in could not be completed:', error);
+    const busy = error instanceof ApiError && error.status === 429;
+    throw new SignInNotChecked(busy ? 'busy' : 'unavailable');
   }
 }
 

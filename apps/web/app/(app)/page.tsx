@@ -113,6 +113,7 @@ export default async function DocumentsPage({
           <DocumentTable
             documents={page.documents}
             trash={trash}
+            folder={folder !== undefined}
             now={now}
             nextCursor={page.nextCursor}
             here={here}
@@ -126,12 +127,14 @@ export default async function DocumentsPage({
 function DocumentTable({
   documents,
   trash,
+  folder,
   now,
   nextCursor,
   here,
 }: {
   readonly documents: DocumentSummary[];
   readonly trash: boolean;
+  readonly folder: boolean;
   readonly now: number;
   readonly nextCursor: string | null;
   readonly here: string;
@@ -139,7 +142,11 @@ function DocumentTable({
   if (documents.length === 0) {
     return (
       <p className="empty">
-        {trash ? 'Trash is empty.' : 'No documents yet. Start one with New document.'}
+        {trash
+          ? 'Trash is empty.'
+          : folder
+            ? 'Nothing here yet. New document starts one in this place.'
+            : 'No documents yet. Start one with New document.'}
       </p>
     );
   }

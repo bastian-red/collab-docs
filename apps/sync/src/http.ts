@@ -30,6 +30,7 @@
  * everything else to the same `requestHandler` Hocuspocus installed. Nothing is
  * reimplemented; the routing decision is simply ours.
  */
+import { isUnavailable } from '@docs/db';
 import {
   DomainError,
   createVersionSchema,
@@ -181,6 +182,14 @@ async function answer(
         // The one code that means "we stopped reading you".
         { close: error.code === 'TOO_LARGE' },
       );
+      return;
+    }
+    if (isUnavailable(error)) {
+      console.error('[sync] Postgres is not answering:', String(error));
+      json(response, httpStatusForCode('UNAVAILABLE'), {
+        code: 'UNAVAILABLE',
+        message: 'The database is not answering. Try again in a moment.',
+      });
       return;
     }
     console.error('[sync] request failed:', error);

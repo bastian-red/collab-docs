@@ -13,6 +13,7 @@
  * the debounced write that docs/SPECS.md section 3.1 exists to avoid, and its
  * `fetch` hook has no room for a log replay.
  */
+import { isUnavailable } from '@docs/db';
 import type { CompactionPolicy, DocumentRepository } from '@docs/doc-store';
 import {
   LOAD_ORIGIN,
@@ -32,6 +33,7 @@ import {
 } from '@docs/versioning';
 import type {
   Extension,
+  Hocuspocus,
   afterLoadDocumentPayload,
   onLoadDocumentPayload,
   onStoreDocumentPayload,
@@ -81,6 +83,8 @@ export interface PersistenceOptions {
   readonly documentMaxBytes: number;
   /** Injected so the cadence branches are testable without sleeping. */
   readonly now?: () => number;
+  /** How long to wait before writing again what Postgres was not there for. */
+  readonly healMs?: number;
   readonly log?: (message: string) => void;
 }
 
@@ -116,8 +120,13 @@ export class Persistence implements Extension {
   private readonly loaded = new WeakMap<Y.Doc, UpdateListener>();
   private readonly now: () => number;
   private readonly log: (message: string) => void;
-  /** Documents whose append failed, so `onStoreDocument` does not compact over a hole. */
-  private readonly wounded = new Set<string>();
+  /** Documents whose append failed: the log has a hole until one of them is written whole. */
+  private readonly wounded = new WeakSet<Y.Doc>();
+  /** Wounded because Postgres did not answer, so writing again can succeed. */
+  private readonly away = new WeakSet<Y.Doc>();
+  /** The ones a loop is writing again. */
+  private readonly healing = new WeakSet<Y.Doc>();
+  private readonly writing = new Set<Promise<boolean>>();
 
   constructor(private readonly options: PersistenceOptions) {
     this.now = options.now ?? Date.now;
@@ -165,7 +174,7 @@ export class Persistence implements Extension {
     if (this.loaded.has(document)) return;
 
     const listener: UpdateListener = (update, origin) => {
-      void this.append(documentId, update, origin);
+      this.append(documentId, document, update, origin, payload.instance);
     };
     document.on('update', listener);
     this.loaded.set(document, listener);
@@ -220,23 +229,86 @@ export class Persistence implements Extension {
    *     so because otherwise the next reader deletes it while fixing a real bug
    *     and cannot tell whether they broke something.
    */
-  private async append(documentId: string, update: Uint8Array, origin: unknown): Promise<void> {
+  private append(
+    documentId: string,
+    document: Y.Doc,
+    update: Uint8Array,
+    origin: unknown,
+    instance: Hocuspocus,
+  ): void {
     if (origin === LOAD_ORIGIN) return;
     if (isTransactionOrigin(origin) && origin.source === 'redis') return;
+    const wounded = this.wounded.has(document);
+    // The loop writes the whole document, this edit with it.
+    if (wounded && this.healing.has(document)) return;
 
-    const authorId = authorOf(origin);
+    void this.write(documentId, document, wounded ? null : update, authorOf(origin)).then(
+      () => void this.heal(documentId, document, instance),
+    );
+  }
+
+  /**
+   * One row in the log. `null` writes the whole document, which is what closes a hole:
+   * the edits after a missing one cannot be replayed without it.
+   *
+   * False when it failed. The document in memory is ahead of the log then, and it is not
+   * compacted: a checkpoint would claim an update that was never durably written, and the
+   * truncation that follows would delete rows around the hole.
+   */
+  private async write(
+    documentId: string,
+    document: Y.Doc,
+    update: Uint8Array | null,
+    authorId: string | null,
+  ): Promise<boolean> {
+    // Before the document is encoded, so an edit that arrives meanwhile is logged on
+    // its own.
+    if (update === null) this.wounded.delete(document);
+    const write = this.options.repository
+      .appendUpdate(documentId, update ?? encodeState(document), authorId)
+      .then(
+        (seq) => {
+          if (seq % 100n === 0n) this.log(`append ${documentId}: seq ${seq}`);
+          return true;
+        },
+        (error: unknown) => {
+          this.wounded.add(document);
+          if (isUnavailable(error)) this.away.add(document);
+          this.log(`append ${documentId} FAILED: ${(error as Error).message}`);
+          return false;
+        },
+      );
+    this.writing.add(write);
     try {
-      const seq = await this.options.repository.appendUpdate(documentId, update, authorId);
-      this.wounded.delete(documentId);
-      if (seq % 100n === 0n) this.log(`append ${documentId}: seq ${seq}`);
-    } catch (error) {
-      // The document in memory is ahead of the log now. Compaction is blocked
-      // until an append succeeds, because a checkpoint taken here would claim to
-      // contain an update that was never durably written, and the truncation
-      // that follows would delete rows around the hole.
-      this.wounded.add(documentId);
-      this.log(`append ${documentId} FAILED: ${(error as Error).message}`);
+      return await write;
+    } finally {
+      this.writing.delete(write);
     }
+  }
+
+  /**
+   * Write the document again until Postgres is back, so an edit typed while it was away
+   * does not depend on somebody typing another one. An append refused for another reason
+   * (the document was deleted) is not repeated.
+   */
+  private async heal(documentId: string, document: Y.Doc, instance: Hocuspocus): Promise<void> {
+    if (!this.away.has(document) || this.healing.has(document)) return;
+    this.healing.add(document);
+    while (this.away.has(document) && !document.isDestroyed) {
+      await new Promise((resolve) => setTimeout(resolve, this.options.healMs ?? 1000).unref());
+      this.away.delete(document);
+      if (this.wounded.has(document)) await this.write(documentId, document, null, null);
+    }
+    this.healing.delete(document);
+    if (this.wounded.has(document)) return;
+    this.log(`append ${documentId}: the edits made while Postgres was away are written`);
+    // If everybody left meanwhile, the document waited in memory. Now it can go.
+    instance.retryFailedStores();
+  }
+
+  /** Resolves when every append that was started has ended. */
+  async settled(): Promise<void> {
+    while (this.writing.size > 0) await Promise.all(this.writing);
   }
 
   /**
@@ -248,8 +320,11 @@ export class Persistence implements Extension {
    */
   async onStoreDocument(payload: onStoreDocumentPayload): Promise<void> {
     const documentId = payload.documentName;
-    if (this.wounded.has(documentId)) {
+    const document = payload.document;
+    if (this.wounded.has(document) && !(await this.write(documentId, document, null, null))) {
       this.log(`store ${documentId}: skipped, an append failed and the log has a hole`);
+      // Thrown, so Hocuspocus keeps the document: memory is the only place the edits are.
+      if (this.away.has(document)) throw new Error('Postgres is away');
       return;
     }
 

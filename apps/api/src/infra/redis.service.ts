@@ -10,13 +10,14 @@
  * a limit that resets when a process restarts, and that counts separately on each
  * replica, is not a limit.
  */
-import { Inject, Injectable, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
+import { Inject, Injectable, type OnApplicationShutdown, type OnModuleInit } from '@nestjs/common';
 import { Redis } from 'ioredis';
 
 import { API_CONFIG, type ApiConfig } from '../config/config';
+import { closeRedis } from './close-redis';
 
 @Injectable()
-export class RedisService implements OnModuleInit, OnModuleDestroy {
+export class RedisService implements OnModuleInit, OnApplicationShutdown {
   readonly client: Redis;
 
   constructor(@Inject(API_CONFIG) config: ApiConfig) {
@@ -25,6 +26,8 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
       // connection is up and replays them later, which would let `/health` pass
       // against a Redis that is not there.
       enableOfflineQueue: false,
+      // A command cut off by a drop is retried once, not for ten seconds.
+      maxRetriesPerRequest: 1,
       lazyConnect: true,
     });
 
@@ -41,9 +44,8 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
     await this.client.connect();
   }
 
-  async onModuleDestroy(): Promise<void> {
-    // `quit`, not `disconnect`: it waits for in-flight replies rather than
-    // cutting the socket under one.
-    await this.client.quit();
+  /** Not `onModuleDestroy`: that runs while requests are still being answered. */
+  async onApplicationShutdown(): Promise<void> {
+    await closeRedis(this.client);
   }
 }

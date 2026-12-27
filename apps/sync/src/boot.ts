@@ -26,6 +26,13 @@ export interface Dependencies {
   readonly redis: Redis;
   /** Subscribes for the duration of a health probe, and nothing else. */
   readonly probeSubscriber: Redis;
+  /** One more connection to Redis, for the relay between replicas. */
+  relay(): Redis;
+  /**
+   * Fail what waits for a Redis that is not there, instead of retrying it. For a stop
+   * only: a connection dropped here does not come back.
+   */
+  dropRedis(which: 'lost' | 'all'): void;
   close(): Promise<void>;
 }
 
@@ -77,6 +84,7 @@ export async function connectDependencies(config: SyncConfig): Promise<Dependenc
   let prisma: PrismaClient | null = null;
   let redis: Redis | null = null;
   let probeSubscriber: Redis | null = null;
+  const relays: Redis[] = [];
 
   const closeAll = async (): Promise<void> => {
     // `allSettled`, not `all`: one close failing must not prevent the others,
@@ -109,11 +117,25 @@ export async function connectDependencies(config: SyncConfig): Promise<Dependenc
     await probeSubscriber.subscribe(HEALTH_PROBE_CHANNEL);
 
     const repository = new PrismaDocumentRepository(prisma);
+    const pub = redis;
+    const probe = probeSubscriber;
     const dependencies: Dependencies = {
       prisma,
       repository,
       redis,
       probeSubscriber,
+      relay: () => {
+        const client = relayClient(pub);
+        relays.push(client);
+        return client;
+      },
+      dropRedis: (which) => {
+        for (const client of [pub, probe, ...relays]) {
+          // `wait` has not been used yet, so nothing waits for it.
+          const lost = client.status !== 'ready' && client.status !== 'wait';
+          if (which === 'all' || lost) client.disconnect();
+        }
+      },
       close: closeAll,
     };
     return dependencies;

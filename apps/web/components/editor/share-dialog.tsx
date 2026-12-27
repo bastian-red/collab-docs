@@ -7,7 +7,7 @@ import {
   type Role,
   type ShareLinkView,
 } from '@docs/shared';
-import { useEffect, useRef, useState, useTransition } from 'react';
+import { useCallback, useEffect, useRef, useState, useTransition } from 'react';
 
 import {
   createLinkAction,
@@ -16,7 +16,9 @@ import {
   revokeLinkAction,
   setMemberRoleAction,
   shareStateAction,
+  type Result,
 } from '../../app/(app)/actions';
+import { reach } from '../../lib/reach';
 
 const ROLE_WORD: Readonly<Record<Role, string>> = {
   OWNER: 'Owner',
@@ -57,13 +59,15 @@ export function ShareDialog({
   const [members, setMembers] = useState<DocumentMember[] | null>(null);
   const [links, setLinks] = useState<ShareLinkView[] | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [copied, setCopied] = useState<string | null>(null);
+  const [copied, setCopied] = useState<{ readonly id: string; readonly done: boolean } | null>(
+    null,
+  );
   const [pending, startTransition] = useTransition();
 
-  useEffect(() => {
-    dialog.current?.showModal();
+  const load = useCallback(() => {
+    setError(null);
     startTransition(async () => {
-      const result = await shareStateAction(documentId, canReadLinks);
+      const result = await reach(() => shareStateAction(documentId, canReadLinks));
       if (!result.ok) {
         setError(result.message);
         return;
@@ -73,13 +77,15 @@ export function ShareDialog({
     });
   }, [documentId, canReadLinks]);
 
-  const run = <T,>(
-    work: () => Promise<{ ok: true; value: T } | { ok: false; message: string }>,
-    apply: (value: T) => void,
-  ) => {
+  useEffect(() => {
+    dialog.current?.showModal();
+    load();
+  }, [load]);
+
+  const run = <T,>(work: () => Promise<Result<T>>, apply: (value: T) => void) => {
     setError(null);
     startTransition(async () => {
-      const result = await work();
+      const result = await reach(work);
       if (result.ok) apply(result.value);
       else setError(result.message);
     });
@@ -150,7 +156,11 @@ export function ShareDialog({
       )}
 
       <h3 className="share-heading">People with access</h3>
-      {members === null ? (
+      {members === null && error !== null ? (
+        <button type="button" className="button button-quiet" onClick={load}>
+          Try again
+        </button>
+      ) : members === null ? (
         <p className="muted" aria-busy="true">
           Loading
         </p>
@@ -210,7 +220,7 @@ export function ShareDialog({
       {canReadLinks ? (
         <>
           <h3 className="share-heading">Anyone with the link</h3>
-          {live.length === 0 ? <p className="muted">No active links.</p> : null}
+          {links !== null && live.length === 0 ? <p className="muted">No active links.</p> : null}
           <ul className="share-links">
             {live.map((link) => (
               <li key={link.id} className="share-link">
@@ -228,11 +238,19 @@ export function ShareDialog({
                   type="button"
                   className="button button-quiet"
                   onClick={() => {
-                    void navigator.clipboard?.writeText(link.url).then(() => setCopied(link.id));
+                    // Refused without a permission, and absent without HTTPS.
+                    void Promise.resolve(navigator.clipboard?.writeText(link.url).then(() => true))
+                      .catch(() => false)
+                      .then((done) => setCopied({ id: link.id, done: done === true }));
                   }}
                 >
-                  {copied === link.id ? 'Copied' : 'Copy'}
+                  {copied?.id === link.id && copied.done ? 'Copied' : 'Copy'}
                 </button>
+                {copied?.id === link.id && !copied.done ? (
+                  <span className="share-link-expiry" role="alert">
+                    Could not copy. Select the link and copy it by hand.
+                  </span>
+                ) : null}
                 <span className="share-link-expiry muted">
                   {link.expiresAt === null
                     ? 'Never expires'
@@ -242,15 +260,20 @@ export function ShareDialog({
                   <button
                     type="button"
                     className="button button-danger-quiet"
-                    onClick={() =>
+                    onClick={() => {
+                      // Asked, because a new link has another address.
+                      const sure = window.confirm(
+                        'Revoke this link? Everyone who has it loses access, and it cannot be turned back on.',
+                      );
+                      if (!sure) return;
                       run(
                         () => revokeLinkAction(documentId, link.id),
                         (revoked) =>
                           setLinks((current) =>
                             (current ?? []).map((l) => (l.id === revoked.id ? revoked : l)),
                           ),
-                      )
-                    }
+                      );
+                    }}
                   >
                     Revoke
                   </button>

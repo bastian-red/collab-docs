@@ -21,7 +21,7 @@ import {
   HandshakeRefused,
   type AccessLookup,
 } from './auth.js';
-import { connectDependencies, relayClient, type Dependencies } from './boot.js';
+import { connectDependencies, type Dependencies } from './boot.js';
 import { loadConfig, type SyncConfig } from './config.js';
 import { checkHealth, statusCodeFor } from './health.js';
 import { mountRoutes } from './http.js';
@@ -30,6 +30,11 @@ import { Persistence } from './persistence.js';
 import { PrismaVersionStore, computeDiff, cutManualVersion } from './versions.js';
 
 const startedAt = Date.now();
+
+/** Docker kills ten seconds after SIGTERM. */
+const STOP_DEADLINE_MS = 8500;
+/** How long a stop waits for a Redis that is connected and does not answer. */
+const REDIS_PATIENCE_MS = 4000;
 
 function fingerprintOfState(state: Uint8Array): string {
   const doc = docFromState(state);
@@ -40,7 +45,12 @@ function fingerprintOfState(state: Uint8Array): string {
   }
 }
 
-export async function start(config: SyncConfig, dependencies: Dependencies): Promise<Server> {
+export interface Running {
+  readonly server: Server;
+  readonly persistence: Persistence;
+}
+
+export async function start(config: SyncConfig, dependencies: Dependencies): Promise<Running> {
   const { prisma, repository, redis, probeSubscriber } = dependencies;
   const versionStore = new PrismaVersionStore(prisma, fingerprintOfState);
 
@@ -73,9 +83,20 @@ export async function start(config: SyncConfig, dependencies: Dependencies): Pro
       (await prisma.document.count({ where: { id, deletedAt: null } })) > 0,
   };
 
+  const persistence = new Persistence({
+    repository,
+    versions: versionStore,
+    compaction: config.compaction,
+    versionPolicy: config.versions,
+    documentMaxBytes: config.documentMaxBytes,
+  });
+
   const server = new Server({
     port: config.port,
     quiet: true,
+    // Its own handler leaves as soon as the documents close, before the last edits are
+    // written, and exits 1 when the relay is gone. `main` stops the server instead.
+    stopOnSignals: false,
     debounce: config.storeDebounceMs,
     maxDebounce: config.storeMaxDebounceMs,
     extensions: [
@@ -83,17 +104,11 @@ export async function start(config: SyncConfig, dependencies: Dependencies): Pro
         // Duplicated from the connection we already opened and proved, rather
         // than dialled again from the URL: one place where a bad REDIS_URL
         // fails, and it is boot.
-        createClient: () => relayClient(redis),
+        createClient: dependencies.relay,
         prefix: 'collab',
         identifier: `sync-${config.port}`,
       }),
-      new Persistence({
-        repository,
-        versions: versionStore,
-        compaction: config.compaction,
-        versionPolicy: config.versions,
-        documentMaxBytes: config.documentMaxBytes,
-      }),
+      persistence,
       {
         extensionName: 'collab-auth',
         async onAuthenticate(payload) {
@@ -243,16 +258,16 @@ export async function start(config: SyncConfig, dependencies: Dependencies): Pro
 
   await server.listen();
   console.info(`[sync] listening on ${config.port} (documents via ws, /health via http)`);
-  return server;
+  return { server, persistence };
 }
 
 async function main(): Promise<void> {
   const config = loadConfig();
   const dependencies = await connectDependencies(config);
 
-  let server: Server;
+  let running: Running;
   try {
-    server = await start(config, dependencies);
+    running = await start(config, dependencies);
   } catch (error) {
     // Everything opened, closed, before the process leaves. A container that
     // crash-loops with a live Postgres pool holds a connection slot per
@@ -261,8 +276,29 @@ async function main(): Promise<void> {
     throw error;
   }
 
+  const { server, persistence } = running;
+
+  let stopping = false;
   const shutdown = async (signal: string): Promise<void> => {
+    if (stopping) return;
+    stopping = true;
     console.info(`[sync] ${signal}: draining`);
+    const since = Date.now();
+    // Each document asks Redis twice before it unloads, and a question to a Redis that is
+    // down is retried for seconds. Closing the connection makes it fail at once. Checked
+    // all through the stop, because Redis may be stopping too.
+    const dropRedis = (): void => {
+      const patient = Date.now() - since < REDIS_PATIENCE_MS;
+      dependencies.dropRedis(patient ? 'lost' : 'all');
+    };
+    dropRedis();
+    setInterval(dropRedis, 200);
+    // The last resort, for a Postgres that hangs.
+    setTimeout(() => {
+      console.error('[sync] the stop took too long; leaving');
+      process.exit(0);
+    }, STOP_DEADLINE_MS);
+
     // Flush first: pending debounced `onStoreDocument` calls are the compactions
     // and the version cuts. Closing without them loses no DATA -- the log has it
     // -- but leaves every document to replay its whole log on next load.
@@ -272,6 +308,9 @@ async function main(): Promise<void> {
     await server.destroy().catch((error: unknown) => {
       console.error('[sync] closing the relay failed:', error);
     });
+    // The appends do not wait for Redis, so the documents can be gone before the last of
+    // them reaches Postgres.
+    await persistence.settled();
     await dependencies.close();
     process.exit(0);
   };

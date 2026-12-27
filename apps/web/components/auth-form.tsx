@@ -37,6 +37,7 @@ export function AuthForm({ mode, next, action }: AuthFormProps) {
       </label>
       <label className="field">
         <span className="field-label">Password</span>
+        {mode === 'sign-up' ? <span className="muted">At least 12 characters.</span> : null}
         <input
           className="field-input"
           name="password"

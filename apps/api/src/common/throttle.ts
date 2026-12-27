@@ -25,7 +25,11 @@
  */
 import { SetMetadata, type ExecutionContext } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import type { ThrottlerOptions } from '@nestjs/throttler';
+import {
+  ThrottlerStorageService,
+  type ThrottlerOptions,
+  type ThrottlerStorage,
+} from '@nestjs/throttler';
 import type { Request } from 'express';
 
 import type { ApiConfig } from '../config/config';
@@ -77,4 +81,29 @@ export function throttlers(config: ApiConfig): ThrottlerOptions[] {
       skipIf: (context) => budgetOf(context) !== 'auth',
     },
   ];
+}
+
+/**
+ * The budgets while Redis is down: counted in this process instead.
+ *
+ * Neither open nor closed. Refusing everything would take the API down with a
+ * counter; letting everything through would leave sign-in open to password
+ * guessing for as long as the outage lasts. The counts start at zero and each replica
+ * keeps its own, so the limit is looser for a while, but there is always one.
+ */
+export class FallbackThrottlerStorage implements ThrottlerStorage {
+  private readonly local = new ThrottlerStorageService();
+
+  constructor(private readonly shared: ThrottlerStorage) {}
+
+  async increment(
+    ...args: Parameters<ThrottlerStorage['increment']>
+  ): ReturnType<ThrottlerStorage['increment']> {
+    try {
+      return await this.shared.increment(...args);
+    } catch {
+      // Not logged per request: the Redis client already reports the outage.
+      return this.local.increment(...args);
+    }
+  }
 }

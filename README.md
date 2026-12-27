@@ -43,11 +43,14 @@ could fire, restarting it, and reading the tail back.
 | Concurrent edits converge from any delivery order | gate: seeded N-client property test with random interleaving and duplication |
 | ...across two server processes | integration: clients on :4100 and :4101; removing the Redis extension turns exactly those tests red |
 | A crash does not lose the tail | integration: `kill -9` before any debounce, restart, the text is there |
+| A stop during a Redis outage loses nothing | integration: edits, `SIGTERM` while Redis is down, exit 0 in time, every edit read back from Postgres |
+| Edits typed while Postgres is down are kept | integration: they are written when it returns, with nobody typing |
 | Compaction is safe at every interruption | gate: the log replayed shuffled, duplicated and twice, byte-identical |
 | The log has no gaps under concurrency | integration: twelve interleaved appends across both replicas, checked for density |
 | A viewer cannot write | integration: a hand-built Yjs update from a `VIEWER` connection is dropped by the server |
 | Two people converge in real browsers | E2E: two contexts type, both documents are equal |
 | Offline edits merge | E2E: both people go offline, type different text, reconnect, both have both |
+| Pressing History offline does not take the page away | E2E: it says a connection is needed and the typing goes on |
 | A caret is identifiable without colour | E2E: the writer's name is found as text inside the other person's editor |
 | Restore reaches every replica and every writer | integration + E2E: a second writer converges on the restored text |
 | No route has an accessibility violation | E2E: axe over every route and dialog, both colour schemes, zero violations, no disabled rules |
@@ -121,7 +124,7 @@ own, so `turbo run dev` directly starts an API with no secret.
 
 | Lane | Command | What it needs |
 |---|---|---|
-| Gate (640 unit tests, plus the four design gates) | `pnpm test` | nothing |
+| Gate (653 unit tests, plus the four design gates) | `pnpm test` | nothing |
 | Environment contract | `pnpm env:contract` | nothing |
 | Schema drift and seed check | `pnpm db:drift`, `pnpm db:seed:check` | Postgres |
 | Integration (two sync replicas + the API graph) | `pnpm test:integration` | Postgres, Redis |

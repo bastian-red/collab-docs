@@ -1,6 +1,7 @@
 import { SHARE_PARAM, can, documentDetailSchema, documentPath, idSchema } from '@docs/shared';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
+import { cache } from 'react';
 
 import { Workspace } from '../../../../components/editor/workspace';
 import { ApiError, apiFetch, query } from '../../../../lib/api';
@@ -12,7 +13,29 @@ interface PageProps {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }
 
-export const metadata: Metadata = { title: 'Document' };
+/** Cached for the request, because the tab's title and the page both need it. */
+const load = cache(async (id: string, raw: string | string[] | undefined) => {
+  if (!idSchema.safeParse(id).success) notFound();
+  const share = typeof raw === 'string' && /^[A-Za-z0-9_-]{16,128}$/u.test(raw) ? raw : null;
+  const user = await requireUser(`${documentPath(id)}${query({ [SHARE_PARAM]: share })}`);
+  try {
+    const detail = await apiFetch(
+      user,
+      `/documents/${id}${query({ [SHARE_PARAM]: share })}`,
+      documentDetailSchema,
+    );
+    return { detail, share, user };
+  } catch (error) {
+    if (error instanceof ApiError && (error.code === 'NOT_FOUND' || error.code === 'GONE'))
+      notFound();
+    throw error;
+  }
+});
+
+export async function generateMetadata({ params, searchParams }: PageProps): Promise<Metadata> {
+  const { detail } = await load((await params).id, (await searchParams)[SHARE_PARAM]);
+  return { title: detail.title };
+}
 
 /**
  * The editor route: the server renders the shell, the title and the metadata line,
@@ -28,25 +51,7 @@ export const metadata: Metadata = { title: 'Document' };
  * the URL claims.
  */
 export default async function DocumentPage({ params, searchParams }: PageProps) {
-  const { id } = await params;
-  if (!idSchema.safeParse(id).success) notFound();
-
-  const raw = (await searchParams)[SHARE_PARAM];
-  const share = typeof raw === 'string' && /^[A-Za-z0-9_-]{16,128}$/u.test(raw) ? raw : null;
-  const user = await requireUser(`${documentPath(id)}${query({ [SHARE_PARAM]: share })}`);
-
-  let detail;
-  try {
-    detail = await apiFetch(
-      user,
-      `/documents/${id}${query({ [SHARE_PARAM]: share })}`,
-      documentDetailSchema,
-    );
-  } catch (error) {
-    if (error instanceof ApiError && (error.code === 'NOT_FOUND' || error.code === 'GONE'))
-      notFound();
-    throw error;
-  }
+  const { detail, share, user } = await load((await params).id, (await searchParams)[SHARE_PARAM]);
 
   return (
     <Workspace

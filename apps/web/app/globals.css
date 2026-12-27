@@ -743,6 +743,7 @@ a.doc-title:hover {
   color: var(--accent);
 }
 
+.sync-pill[data-state='connecting'],
 .sync-pill[data-state='saving'] {
   color: var(--muted);
 }
@@ -1122,6 +1123,7 @@ a.doc-title:hover {
   width: 380px;
   max-height: calc(100vh - 140px);
   overflow-y: auto;
+  overscroll-behavior: contain;
   display: grid;
   gap: var(--s-4);
   padding: var(--s-4);
@@ -1286,6 +1288,7 @@ a.doc-title:hover {
 .dialog {
   width: min(560px, calc(100vw - 2 * var(--s-4)));
   max-height: calc(100vh - 2 * var(--s-6));
+  overscroll-behavior: contain;
   padding: var(--s-6);
   border: 1px solid var(--border);
   border-radius: var(--radius);
@@ -1519,14 +1522,53 @@ a.doc-title:hover {
    Narrow screens (docs/DESIGN.md 3.6)
    ========================================================================== */
 
+.drawer-retry {
+  justify-self: start;
+}
+
 @media (max-width: 900px) {
   .library {
     grid-template-columns: 1fr;
   }
 
   .rail {
+    padding: var(--s-4);
     border-right: 0;
     border-bottom: 1px solid var(--hairline);
+  }
+
+  /* In rows, so the documents start on the first screen. */
+  .rail-heading {
+    margin-top: var(--s-2);
+  }
+
+  .rail-list,
+  .rail-list > li {
+    display: flex;
+    flex-wrap: wrap;
+  }
+
+  .rail-nested {
+    padding-left: 0;
+  }
+
+  .rail-nested .rail-link::before {
+    content: '/' / '';
+    color: var(--muted);
+  }
+
+  .rail-link {
+    gap: var(--s-2);
+    padding: 0 var(--s-3);
+  }
+
+  .rail-person {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    margin-top: var(--s-2);
+  }
+
+  .rail-person form {
+    grid-column: auto;
   }
 
   .library-main {

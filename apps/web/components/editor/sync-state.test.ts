@@ -31,6 +31,11 @@ describe('syncState precedence', () => {
     expect(syncState({ ...healthy, socket: 'connecting' })).toBe('offline');
   });
 
+  it('does not call a page that is still opening offline', () => {
+    expect(syncState({ ...healthy, socket: 'opening', synced: false })).toBe('connecting');
+    expect(shouldAnnounce(null, 'connecting')).toBe(false);
+  });
+
   it('says refused over everything, because reconnecting will not fix it', () => {
     expect(syncState({ ...healthy, refusal: 'no-access' })).toBe('refused');
     expect(syncState({ ...healthy, socket: 'disconnected', refusal: 'x' })).toBe('refused');
@@ -38,10 +43,10 @@ describe('syncState precedence', () => {
 });
 
 describe('every state is a glyph and a word', () => {
-  it('has four distinct glyphs and four distinct words', () => {
+  it('has a distinct glyph and a distinct word for each', () => {
     const entries = Object.values(SYNC_PRESENTATION);
-    expect(new Set(entries.map((entry) => entry.glyph)).size).toBe(4);
-    expect(new Set(entries.map((entry) => entry.word)).size).toBe(4);
+    expect(new Set(entries.map((entry) => entry.glyph)).size).toBe(5);
+    expect(new Set(entries.map((entry) => entry.word)).size).toBe(5);
   });
 
   it('never names a conflict, because a CRDT has none to report', () => {

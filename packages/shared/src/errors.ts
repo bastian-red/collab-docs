@@ -17,6 +17,7 @@ export const ERROR_CODES = [
   'CONFLICT',
   'TOO_LARGE',
   'GONE',
+  'UNAVAILABLE',
 ] as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[number];
@@ -75,6 +76,8 @@ export const HTTP_STATUS: Readonly<Record<ErrorCode, number>> = Object.freeze({
   CONFLICT: 409,
   TOO_LARGE: 413,
   GONE: 410,
+  // Redis or Postgres is not answering. Nothing was saved, and a retry can succeed.
+  UNAVAILABLE: 503,
 });
 
 /** The status for a code, or 500 for a string that is not one. */

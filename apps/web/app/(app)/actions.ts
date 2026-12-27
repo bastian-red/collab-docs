@@ -6,9 +6,9 @@
  * Each one reads the session itself rather than trusting an argument, mints a
  * fresh service token through `apiFetch`/`syncFetch`, and lets the API decide
  * whether the caller may do it. Hiding a button is presentation; the 403 or 404
- * from the API is the rule (docs/SPECS.md 4.6). A typed `ApiError` comes back to
- * the caller as `{ ok: false, message }` so a dialog can show it in place, and
- * anything unexpected is thrown so it reaches the error boundary and the log.
+ * from the API is the rule (docs/SPECS.md 4.6). A failure comes back to the caller
+ * as `{ ok: false, message }` so a dialog can show it in place: thrown, it would
+ * replace the open editor with the error page.
  */
 import {
   createVersionSchema,
@@ -46,14 +46,18 @@ async function currentUser(): Promise<SessionUser> {
   return session.user;
 }
 
-/** Turn a typed refusal into a message a dialog can render, and rethrow everything else. */
+/** Turn a failure into a message a dialog can render. Only a refusal is quoted. */
 async function attempt<T>(run: () => Promise<T>): Promise<Result<T>> {
   try {
     return { ok: true, value: await run() };
   } catch (error) {
     if (error instanceof ApiError && error.status < 500)
       return { ok: false, message: error.message };
-    throw error;
+    console.error('[web] an action failed:', error);
+    return {
+      ok: false,
+      message: 'The service is not answering. Your writing is safe. Try again in a moment.',
+    };
   }
 }
 

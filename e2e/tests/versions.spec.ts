@@ -1,4 +1,12 @@
-import { EDITOR_EMAIL, asPerson, expect, signIn, test, typeAtEnd } from '../fixtures';
+import {
+  EDITOR_EMAIL,
+  asPerson,
+  expect,
+  openDemoDocument,
+  signIn,
+  test,
+  typeAtEnd,
+} from '../fixtures';
 
 const unique = (label: string) =>
   `${label} ${Date.now().toString(36)}${Math.floor(Math.random() * 1e4)}`;
@@ -67,4 +75,30 @@ test('save a version, change the text, restore it, and a second writer converges
   await expect(theoEditor).not.toContainText(later);
   await expect(theoEditor).toContainText(kept);
   await theo.context().close();
+});
+
+test('renaming moves the tab title and gives the focus back', async ({ page }) => {
+  await signIn(page);
+  await page.getByRole('button', { name: 'New document' }).click();
+  await expect(page).toHaveTitle(/^Untitled document/u);
+  const rename = page.getByRole('button', { name: /^Rename/u });
+  await rename.click();
+  await page.keyboard.press('Escape');
+  await expect(rename).toBeFocused();
+
+  const title = unique('Renamed');
+  await rename.click();
+  await page.getByLabel('Document title').fill(title);
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(rename).toBeFocused();
+  await expect(page).toHaveTitle(new RegExp(`^${title}`, 'u'));
+});
+
+test('on a phone, choosing a version brings the comparison into view', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await signIn(page);
+  await openDemoDocument(page);
+  await page.getByRole('button', { name: 'History' }).click();
+  await page.locator('.version').last().getByRole('button').click();
+  await expect(page.getByRole('heading', { name: /Changes since version/u })).toBeInViewport();
 });

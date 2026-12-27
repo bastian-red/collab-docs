@@ -16,6 +16,9 @@ import { AppModule } from './app.module';
 import { assertBootable } from './config/boot';
 import { loadConfig } from './config/config';
 
+/** How long a stop waits for the requests in progress. */
+const DRAIN_MS = 5000;
+
 async function main(): Promise<void> {
   const config = loadConfig();
   assertBootable(config);
@@ -40,10 +43,21 @@ async function main(): Promise<void> {
   app.enableCors({ origin: config.appBaseUrl, credentials: true });
 
   // Nest's default is to keep the process alive on SIGTERM. Enabling this is what
-  // makes `PrismaService.onModuleDestroy` and `RedisService.onModuleDestroy` run,
-  // so a restart returns its connections instead of leaving Postgres to time them
-  // out.
-  app.enableShutdownHooks();
+  // makes `PrismaService` and `RedisService` close, so a restart returns its
+  // connections instead of leaving Postgres to time them out. `useProcessExit` ends
+  // with code 0: by default Nest sends itself the signal again, which reads as killed.
+  app.enableShutdownHooks([], { useProcessExit: true });
+
+  // Closing waits for every connection, and one that was opened and never used (a
+  // proxy keeps some ready) would hold it for good.
+  const server = app.getHttpServer();
+  for (const signal of ['SIGTERM', 'SIGINT'] as const) {
+    process.once(signal, () => {
+      setTimeout(() => {
+        server.closeAllConnections();
+      }, DRAIN_MS).unref();
+    });
+  }
 
   await app.listen(config.port);
   console.warn(`[api] listening on :${String(config.port)}`);

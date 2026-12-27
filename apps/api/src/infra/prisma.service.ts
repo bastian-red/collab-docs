@@ -7,8 +7,8 @@
  * operational fact that was true before the process started. Asking at boot
  * means the process fails to start instead, with the reason in the message.
  *
- * `onModuleDestroy` disconnects, so a `SIGTERM` during a restart returns the pool
- * rather than leaving Postgres to time the connections out.
+ * `onApplicationShutdown` disconnects once the last request is answered, so a
+ * `SIGTERM` returns the pool rather than leaving Postgres to time the connections out.
  *
  * **What this client is never used for.** It writes `documents.state` and
  * `document_updates` in exactly no place, because those belong to `apps/sync`
@@ -16,13 +16,13 @@
  * publishes no `require` condition, so the repository that owns those writes
  * cannot even be resolved from this CommonJS package.
  */
-import { Inject, Injectable, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
+import { Inject, Injectable, type OnApplicationShutdown, type OnModuleInit } from '@nestjs/common';
 import { createPrismaClient, pingDatabase, type PrismaClient } from '@docs/db';
 
 import { API_CONFIG, type ApiConfig } from '../config/config';
 
 @Injectable()
-export class PrismaService implements OnModuleInit, OnModuleDestroy {
+export class PrismaService implements OnModuleInit, OnApplicationShutdown {
   readonly client: PrismaClient;
 
   // A plain constructor parameter, not `import type`. `emitDecoratorMetadata`
@@ -40,7 +40,7 @@ export class PrismaService implements OnModuleInit, OnModuleDestroy {
     await pingDatabase(this.client);
   }
 
-  async onModuleDestroy(): Promise<void> {
+  async onApplicationShutdown(): Promise<void> {
     await this.client.$disconnect();
   }
 }

@@ -16,7 +16,7 @@ import {
   plainTextOf,
 } from '@docs/doc-store';
 import type { LastVersion } from '@docs/versioning';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import * as Y from 'yjs';
 
 import { Persistence, type VersionStore } from './persistence.js';
@@ -420,6 +420,77 @@ describe('onStoreDocument', () => {
     } as never);
 
     expect(logLines.some((line) => line.includes('the log has a hole'))).toBe(true);
+  });
+});
+
+describe('Postgres goes away while people type', () => {
+  /** What a dropped connection rejects with. */
+  const gone = () => Promise.reject(new Error('Connection terminated unexpectedly'));
+
+  /** The text a restarted server would show: what the log holds, and not what memory does. */
+  async function stored(): Promise<string> {
+    const document = new Y.Doc();
+    await build().onLoadDocument(payload(document));
+    return plainTextOf(document);
+  }
+
+  async function open() {
+    repository.create(DOCUMENT);
+    const persistence = build({ healMs: 5 });
+    const document = new Y.Doc();
+    const instance = { retryFailedStores: vi.fn() };
+    await persistence.afterLoadDocument({ documentName: DOCUMENT, document, instance } as never);
+    type(document, 'before', fromConnection(AUTHOR));
+    await settle();
+    const append = vi.spyOn(repository, 'appendUpdate').mockImplementation(gone);
+    return { persistence, document, instance, append };
+  }
+
+  it('writes what it missed once Postgres is back, without waiting for another edit', async () => {
+    const { document, instance, append } = await open();
+    type(document, 'during', fromConnection(AUTHOR));
+    await vi.waitFor(() => expect(append.mock.calls.length).toBeGreaterThan(2));
+    type(document, 'later', fromConnection(AUTHOR));
+    append.mockRestore();
+
+    await vi.waitFor(() => expect(instance.retryFailedStores).toHaveBeenCalled());
+    for (const text of ['before', 'during', 'later']) expect(await stored()).toContain(text);
+
+    // And back to one row per edit.
+    const rows = repository.logSize(DOCUMENT);
+    type(document, 'after', fromConnection(AUTHOR));
+    await settle();
+    expect(repository.logSize(DOCUMENT)).toBe(rows + 1);
+    expect(await stored()).toContain('after');
+  });
+
+  it('keeps the document in memory until then, and writes it on a store that can', async () => {
+    const { persistence, document, append } = await open();
+    type(document, 'during', fromConnection(AUTHOR));
+    await settle();
+    await expect(persistence.onStoreDocument(payload(document))).rejects.toThrow();
+    append.mockRestore();
+    await persistence.onStoreDocument(payload(document));
+    expect(await stored()).toContain('during');
+  });
+
+  it('settles when the last append has ended', async () => {
+    const { persistence, document, append } = await open();
+    append.mockRestore();
+    let finish = (): void => undefined;
+    const original = repository.appendUpdate.bind(repository);
+    vi.spyOn(repository, 'appendUpdate').mockImplementation(async (...args) => {
+      await new Promise<void>((resolve) => (finish = resolve));
+      return original(...args);
+    });
+    type(document, 'on its way', fromConnection(AUTHOR));
+    let settled = false;
+    const wait = persistence.settled().then(() => (settled = true));
+    await settle();
+    expect(settled).toBe(false);
+    finish();
+    await wait;
+    expect(await stored()).toContain('on its way');
   });
 });
 

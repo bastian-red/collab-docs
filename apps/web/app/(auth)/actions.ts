@@ -3,7 +3,7 @@
 import { sessionUserSchema, signUpSchema } from '@docs/shared';
 import { AuthError } from 'next-auth';
 
-import { signIn } from '../../auth';
+import { SignInNotChecked, signIn } from '../../auth';
 import { ApiError, apiFetch } from '../../lib/api';
 import { safeNextPath } from '../../lib/next-path';
 
@@ -33,6 +33,14 @@ export async function signInAction(
       redirectTo: safeNextPath(String(form.get('next') ?? '')),
     });
   } catch (error) {
+    if (error instanceof SignInNotChecked) {
+      return {
+        error:
+          error.code === 'busy'
+            ? 'Too many attempts. Wait a minute and try again.'
+            : 'We could not check your password just now. Try again in a moment.',
+      };
+    }
     if (error instanceof AuthError) {
       return { error: 'That email address and password do not match.' };
     }

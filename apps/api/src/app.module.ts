@@ -44,7 +44,7 @@ import { MembersController } from './members/members.controller';
 import { MembersService } from './members/members.service';
 import { RedisService } from './infra/redis.service';
 import { SessionGuard } from './common/session.guard';
-import { throttlers } from './common/throttle';
+import { FallbackThrottlerStorage, throttlers } from './common/throttle';
 import { ShareController, ShareLinksController } from './share-links/share-links.controller';
 import { ShareLinksService } from './share-links/share-links.service';
 import { VersionsController } from './versions/versions.controller';
@@ -57,7 +57,7 @@ import { VersionsService } from './versions/versions.service';
       inject: [API_CONFIG, RedisService],
       useFactory: (config: ApiConfig, redis: RedisService) => ({
         throttlers: throttlers(config),
-        storage: new ThrottlerStorageRedisService(redis.client),
+        storage: new FallbackThrottlerStorage(new ThrottlerStorageRedisService(redis.client)),
       }),
     }),
   ],

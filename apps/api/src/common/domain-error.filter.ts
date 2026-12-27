@@ -14,6 +14,7 @@
  * Every response carries `code`, so a client never has to match on prose. The
  * first time somebody improves the wording, a client that matched on it breaks.
  */
+import { isUnavailable } from '@docs/db';
 import { DomainError, HTTP_STATUS, codeForHttpStatus } from '@docs/shared';
 import {
   ArgumentsHost,
@@ -38,6 +39,15 @@ export class DomainErrorFilter implements ExceptionFilter {
 
     if (exception instanceof HttpException) {
       response.status(exception.getStatus()).json(bodyFor(exception));
+      return;
+    }
+
+    if (isUnavailable(exception)) {
+      console.error('[api] Postgres is not answering:', String(exception));
+      response.status(HTTP_STATUS.UNAVAILABLE).json({
+        code: 'UNAVAILABLE',
+        message: 'The database is not answering. Try again in a moment.',
+      });
       return;
     }
 

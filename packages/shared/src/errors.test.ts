@@ -42,6 +42,7 @@ describe('HTTP_STATUS', () => {
   it('answers 404 for no access and 410 for every refused share link', () => {
     expect(HTTP_STATUS.NOT_FOUND).toBe(404);
     expect(HTTP_STATUS.GONE).toBe(410);
+    expect(HTTP_STATUS.UNAVAILABLE).toBe(503);
     expect(HTTP_STATUS.FORBIDDEN).toBe(403);
   });
 

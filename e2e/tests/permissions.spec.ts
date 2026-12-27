@@ -91,4 +91,21 @@ test.describe('read-only is enforced by the server, and explained by the page', 
       ).toBeVisible();
     }
   });
+
+  test('a link is revoked only after a yes, because it cannot come back', async ({ page }) => {
+    await signIn(page);
+    await page.getByRole('button', { name: 'New document' }).click();
+    await page.getByRole('button', { name: 'Share' }).click();
+    const share = page.getByRole('dialog');
+    await share.getByRole('button', { name: 'Create link' }).click();
+    await expect(share.locator('.share-link')).toHaveCount(1);
+
+    page.once('dialog', (dialog) => void dialog.dismiss());
+    await share.getByRole('button', { name: 'Revoke' }).click();
+    await expect(share.locator('.share-link')).toHaveCount(1);
+
+    page.once('dialog', (dialog) => void dialog.accept());
+    await share.getByRole('button', { name: 'Revoke' }).click();
+    await expect(share.getByText('No active links.')).toBeVisible();
+  });
 });

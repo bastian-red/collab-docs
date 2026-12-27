@@ -7,6 +7,7 @@ import { useCallback, useEffect, useRef, useState, useTransition } from 'react';
 
 import { renameDocumentAction, trashDocumentAction } from '../../app/(app)/actions';
 import { formatBytes } from '../../lib/bytes';
+import { reach } from '../../lib/reach';
 import { DiffView } from './diff-view';
 import { ParticipantStack } from './participant-stack';
 import { ShareDialog } from './share-dialog';
@@ -75,7 +76,7 @@ export function Workspace({
   permissions,
 }: WorkspaceProps) {
   const [signals, setSignals] = useState<ProviderSignals>({
-    socket: 'connecting',
+    socket: 'opening',
     synced: false,
     unsyncedChanges: 0,
     refusal: null,
@@ -271,6 +272,14 @@ function TitleHeading({
   const [editing, setEditing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
+  const rename = useRef<HTMLButtonElement>(null);
+  const wasEditing = useRef(false);
+
+  // The field that had the focus is gone, so the button that opened it takes it.
+  useEffect(() => {
+    if (wasEditing.current && !editing) rename.current?.focus();
+    wasEditing.current = editing;
+  }, [editing]);
 
   if (!editing || !canRename) {
     return (
@@ -278,6 +287,7 @@ function TitleHeading({
         <h1 className="doc-heading">{title}</h1>
         {canRename ? (
           <button
+            ref={rename}
             type="button"
             className="button button-quiet title-rename"
             onClick={() => setEditing(true)}
@@ -296,7 +306,7 @@ function TitleHeading({
         event.preventDefault();
         const next = String(new FormData(event.currentTarget).get('title') ?? '').trim();
         startTransition(async () => {
-          const result = await renameDocumentAction(documentId, next);
+          const result = await reach(() => renameDocumentAction(documentId, next));
           if (!result.ok) {
             setError(result.message);
             return;
@@ -320,7 +330,9 @@ function TitleHeading({
         required
         autoFocus
         onKeyDown={(event) => {
-          if (event.key === 'Escape') setEditing(false);
+          if (event.key !== 'Escape') return;
+          setError(null);
+          setEditing(false);
         }}
       />
       <button className="button button-primary" type="submit" disabled={pending}>

@@ -1,4 +1,7 @@
+'use client';
+
 import type { Diff } from '@docs/shared';
+import { useEffect, useRef } from 'react';
 
 /**
  * A text diff between a version and the live document.
@@ -9,9 +12,15 @@ import type { Diff } from '@docs/shared';
  * announce as inserted and deleted.
  */
 export function DiffView({ n, diff }: { readonly n: number; readonly diff: Diff }) {
+  const heading = useRef<HTMLHeadingElement>(null);
+  // On a narrow screen the list of versions is under the page, out of sight of this.
+  useEffect(() => {
+    if (window.matchMedia('(max-width: 900px)').matches) heading.current?.scrollIntoView();
+  }, [n]);
+
   return (
     <section className="diff" aria-labelledby="diff-heading">
-      <h2 id="diff-heading" className="diff-title">
+      <h2 ref={heading} id="diff-heading" className="diff-title">
         Changes since version {n}
       </h2>
       <p className="diff-summary">

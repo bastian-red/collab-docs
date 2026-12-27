@@ -59,3 +59,27 @@ export function isForeignKeyViolation(error: unknown): boolean {
 export function isNotFound(error: unknown): boolean {
   return (error as { code?: unknown } | null)?.code === PRISMA_NOT_FOUND;
 }
+
+/**
+ * Postgres did not answer, as opposed to refusing what was asked. A connection that
+ * drops under a query arrives as `pg`'s own error, with no code.
+ *
+ * 57P01 to 57P03 are a server that is stopping or starting; 53300 is one with no
+ * connection to spare.
+ */
+export function isUnavailable(error: unknown): boolean {
+  const e = error as {
+    code?: string;
+    message?: string;
+    meta?: { driverAdapterError?: { cause?: { kind?: string } } };
+  } | null;
+  const kind = e?.meta?.driverAdapterError?.cause?.kind;
+  return (
+    kind === 'DatabaseNotReachable' ||
+    kind === 'ConnectionClosed' ||
+    /^(57P0[123]|53300|ECONNRESET|ECONNREFUSED|ETIMEDOUT|EPIPE)$/u.test(
+      postgresError(error).code ?? e?.code ?? '',
+    ) ||
+    /^(Connection terminated|Client has encountered a connection error)/u.test(e?.message ?? '')
+  );
+}

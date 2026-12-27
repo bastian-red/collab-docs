@@ -10,6 +10,7 @@ import {
   versionStateAction,
 } from '../../app/(app)/actions';
 import { formatBytes } from '../../lib/bytes';
+import { reach } from '../../lib/reach';
 import type { EditorHandle } from './types';
 
 interface VersionDrawerProps {
@@ -50,8 +51,9 @@ export function VersionDrawer({
   const now = Date.now();
 
   const load = useCallback(() => {
+    setError(null);
     startTransition(async () => {
-      const result = await listVersionsAction(documentId, shareToken);
+      const result = await reach(() => listVersionsAction(documentId, shareToken));
       if (result.ok) setVersions(result.value);
       else setError(result.message);
     });
@@ -74,7 +76,7 @@ export function VersionDrawer({
     setSelected(n);
     setError(null);
     startTransition(async () => {
-      const result = await diffAction(documentId, n, shareToken);
+      const result = await reach(() => diffAction(documentId, n, shareToken));
       if (result.ok) onCompare({ n, diff: result.value });
       else setError(result.message);
     });
@@ -84,7 +86,7 @@ export function VersionDrawer({
     if (selected === null || handle === null) return;
     const n = selected;
     startTransition(async () => {
-      const result = await versionStateAction(documentId, n, shareToken);
+      const result = await reach(() => versionStateAction(documentId, n, shareToken));
       confirm.current?.close();
       if (!result.ok) {
         setError(result.message);
@@ -98,7 +100,7 @@ export function VersionDrawer({
 
   const save = () => {
     startTransition(async () => {
-      const result = await createVersionAction(documentId, label);
+      const result = await reach(() => createVersionAction(documentId, label));
       if (!result.ok) {
         setError(result.message);
         return;
@@ -150,7 +152,11 @@ export function VersionDrawer({
         </p>
       )}
 
-      {versions === null ? (
+      {versions === null && error !== null ? (
+        <button type="button" className="button button-quiet drawer-retry" onClick={load}>
+          Try again
+        </button>
+      ) : versions === null ? (
         <p className="muted" aria-busy="true">
           Loading versions
         </p>
@@ -193,16 +199,18 @@ export function VersionDrawer({
         </ol>
       )}
 
-      {selected !== null && canRestore ? (
+      {selected !== null ? (
         <div className="drawer-foot">
-          <button
-            type="button"
-            className="button button-primary"
-            disabled={handle === null || pending}
-            onClick={() => confirm.current?.showModal()}
-          >
-            Restore v{selected}
-          </button>
+          {canRestore ? (
+            <button
+              type="button"
+              className="button button-primary"
+              disabled={handle === null || pending}
+              onClick={() => confirm.current?.showModal()}
+            >
+              Restore v{selected}
+            </button>
+          ) : null}
           <button
             type="button"
             className="button button-quiet"
