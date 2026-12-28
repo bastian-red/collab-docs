@@ -33,6 +33,8 @@ import { API_CONFIG, type ApiConfig } from './config/config';
 import { AccessService } from './access/access.service';
 import { AuthController } from './auth/auth.controller';
 import { AuthService } from './auth/auth.service';
+import { CommentsController } from './comments/comments.controller';
+import { CommentsService } from './comments/comments.service';
 import { DocumentsController } from './documents/documents.controller';
 import { DocumentsService } from './documents/documents.service';
 import { DomainErrorFilter } from './common/domain-error.filter';
@@ -64,6 +66,7 @@ import { VersionsService } from './versions/versions.service';
   ],
   controllers: [
     AuthController,
+    CommentsController,
     DocumentsController,
     FoldersController,
     MembersController,
@@ -75,6 +78,7 @@ import { VersionsService } from './versions/versions.service';
   providers: [
     AccessService,
     AuthService,
+    CommentsService,
     DocumentsService,
     FoldersService,
     MembersService,

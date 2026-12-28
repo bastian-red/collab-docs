@@ -1,7 +1,15 @@
-import { SHARE_PARAM, can, documentDetailSchema, documentPath, idSchema } from '@docs/shared';
+import {
+  SHARE_PARAM,
+  can,
+  documentDetailSchema,
+  documentPath,
+  folderSchema,
+  idSchema,
+} from '@docs/shared';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { cache } from 'react';
+import { z } from 'zod';
 
 import { Workspace } from '../../../../components/editor/workspace';
 import { ApiError, apiFetch, query } from '../../../../lib/api';
@@ -53,9 +61,16 @@ export async function generateMetadata({ params, searchParams }: PageProps): Pro
 export default async function DocumentPage({ params, searchParams }: PageProps) {
   const { detail, share, user } = await load((await params).id, (await searchParams)[SHARE_PARAM]);
 
+  // Only its owner files a document, and into their own folders. Losing the list costs the
+  // one control that uses it, not the page.
+  const folders = can(detail.role, 'document.move')
+    ? await apiFetch(user, '/folders', z.array(folderSchema)).catch(() => null)
+    : null;
+
   return (
     <Workspace
       detail={detail}
+      folders={folders}
       user={user}
       shareToken={share}
       syncUrl={publicSyncUrl}
@@ -71,6 +86,9 @@ export default async function DocumentPage({ params, searchParams }: PageProps) 
         writeMembers: can(detail.role, 'member.write'),
         readLinks: can(detail.role, 'link.read'),
         writeLinks: can(detail.role, 'link.write'),
+        comment: can(detail.role, 'comment.create'),
+        resolveComments: can(detail.role, 'comment.resolve'),
+        deleteComments: can(detail.role, 'comment.delete'),
       }}
     />
   );

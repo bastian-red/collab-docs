@@ -1,13 +1,22 @@
 'use client';
 
-import { relativeTime, type DocumentDetail, type Diff, type SessionUser } from '@docs/shared';
+import {
+  relativeTime,
+  type DocumentDetail,
+  type Diff,
+  type Folder,
+  type SessionUser,
+} from '@docs/shared';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState, useTransition } from 'react';
 
 import { renameDocumentAction, trashDocumentAction } from '../../app/(app)/actions';
 import { formatBytes } from '../../lib/bytes';
+import { selectedQuote } from '../../lib/quote';
 import { reach } from '../../lib/reach';
+import { FileDocument } from '../folder-tools';
+import { CommentDrawer } from './comment-drawer';
 import { DiffView } from './diff-view';
 import { ParticipantStack } from './participant-stack';
 import { ShareDialog } from './share-dialog';
@@ -47,10 +56,15 @@ export interface WorkspacePermissions {
   readonly writeMembers: boolean;
   readonly readLinks: boolean;
   readonly writeLinks: boolean;
+  readonly comment: boolean;
+  readonly resolveComments: boolean;
+  readonly deleteComments: boolean;
 }
 
 interface WorkspaceProps {
   readonly detail: DocumentDetail;
+  /** The owner's folders, or null for everybody else. */
+  readonly folders: readonly Folder[] | null;
   readonly user: SessionUser;
   readonly shareToken: string | null;
   readonly syncUrl: string;
@@ -69,6 +83,7 @@ interface WorkspaceProps {
  */
 export function Workspace({
   detail,
+  folders,
   user,
   shareToken,
   syncUrl,
@@ -83,13 +98,15 @@ export function Workspace({
   });
   const [participants, setParticipants] = useState<Participant[]>([]);
   const [handle, setHandle] = useState<EditorHandle | null>(null);
-  const [panel, setPanel] = useState<'none' | 'versions' | 'share'>('none');
+  const [panel, setPanel] = useState<'none' | 'versions' | 'comments' | 'share'>('none');
   const [comparison, setComparison] = useState<{ readonly n: number; readonly diff: Diff } | null>(
     null,
   );
   const [title, setTitle] = useState(detail.title);
   const [toolbarSlot, setToolbarSlot] = useState<HTMLDivElement | null>(null);
+  const [quote, setQuote] = useState<string | null>(null);
   const historyButton = useRef<HTMLButtonElement>(null);
+  const commentsButton = useRef<HTMLButtonElement>(null);
 
   const state = syncState(signals);
   const editable = permissions.write && signals.refusal === null;
@@ -106,6 +123,23 @@ export function Workspace({
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [permissions.readVersions]);
+
+  // Kept while the person moves to the panel to write, which takes the selection away.
+  useEffect(() => {
+    if (!permissions.comment) return;
+    const onSelection = () => {
+      const next = selectedQuote(document.getSelection());
+      if (next !== undefined) setQuote(next);
+    };
+    document.addEventListener('selectionchange', onSelection);
+    return () => document.removeEventListener('selectionchange', onSelection);
+  }, [permissions.comment]);
+
+  const closeComments = useCallback(() => {
+    setPanel('none');
+    commentsButton.current?.focus();
+  }, []);
+  const clearQuote = useCallback(() => setQuote(null), []);
 
   const closePanel = useCallback(() => {
     setPanel('none');
@@ -143,6 +177,25 @@ export function Workspace({
         <div className="topbar-actions">
           <SyncPill state={state} detail={refusalText} />
           <ParticipantStack participants={participants} />
+          {permissions.comment ? (
+            <button
+              ref={commentsButton}
+              type="button"
+              className="button button-quiet"
+              aria-expanded={panel === 'comments'}
+              onClick={() => {
+                if (panel === 'comments') {
+                  closeComments();
+                  return;
+                }
+                // A comparison hides the document, and the comments are about the document.
+                setComparison(null);
+                setPanel('comments');
+              }}
+            >
+              Comments
+            </button>
+          ) : null}
           {permissions.readVersions ? (
             <button
               ref={historyButton}
@@ -171,7 +224,9 @@ export function Workspace({
 
       {!permissions.write ? (
         <p className="banner" role="note">
-          Viewing only. You can read and follow along; changes are made by editors.
+          {permissions.comment
+            ? 'Commenting only. You can read and comment; changes are made by editors.'
+            : 'Viewing only. You can read and follow along; changes are made by editors.'}
         </p>
       ) : null}
       {refusalText !== null ? (
@@ -216,6 +271,11 @@ export function Workspace({
             onReady={setHandle}
             toolbarSlot={toolbarSlot}
           />
+          {folders !== null ? (
+            <div className="page-foot">
+              <FileDocument documentId={detail.id} folderId={detail.folderId} folders={folders} />
+            </div>
+          ) : null}
           {permissions.delete ? (
             <form className="page-foot" action={trashDocumentAction}>
               <input type="hidden" name="documentId" value={detail.id} />
@@ -234,6 +294,17 @@ export function Workspace({
             handle={handle}
             onCompare={setComparison}
             onClose={closePanel}
+          />
+        ) : null}
+        {panel === 'comments' ? (
+          <CommentDrawer
+            documentId={detail.id}
+            shareToken={shareToken}
+            quote={quote}
+            onClearQuote={clearQuote}
+            canResolveAny={permissions.resolveComments}
+            canDeleteAny={permissions.deleteComments}
+            onClose={closeComments}
           />
         ) : null}
       </div>

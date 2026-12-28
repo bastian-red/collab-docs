@@ -1526,6 +1526,101 @@ a.doc-title:hover {
   justify-self: start;
 }
 
+.comment-form {
+  display: grid;
+  gap: var(--s-3);
+}
+
+.comment-form > .button,
+.comment-about > .button {
+  justify-self: start;
+}
+
+.comment-about {
+  display: grid;
+  gap: var(--s-2);
+}
+
+.comment-input {
+  min-height: 88px;
+  padding: var(--s-2) var(--s-3);
+  resize: vertical;
+}
+
+.comments {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--s-2);
+}
+
+details > .comments {
+  margin-top: var(--s-2);
+}
+
+.comment {
+  display: grid;
+  gap: var(--s-2);
+  min-width: 0;
+  padding: var(--s-3);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+}
+
+.comment-author {
+  font-weight: 700;
+}
+
+.comment-body {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.comment-quote {
+  margin: 0;
+  padding: var(--s-1) var(--s-3);
+  background: var(--accent-soft);
+  color: var(--text);
+  font-family: var(--font-prose-stack);
+  overflow-wrap: anywhere;
+}
+
+.comment-actions,
+.folder-form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+}
+
+/* Folders: made in the rail, changed from their own page. */
+.folder-form {
+  display: grid;
+  gap: var(--s-3);
+}
+
+.folder-actions,
+.file-document {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--s-2);
+}
+
+.folder-actions {
+  margin-bottom: var(--s-4);
+}
+
+.folder-form .field-input,
+.folder-actions .field,
+.file-document .field,
+.folder-actions .field-input,
+.file-document .field-input {
+  min-width: 0;
+  max-width: 100%;
+}
+
 @media (max-width: 900px) {
   .library {
     grid-template-columns: 1fr;

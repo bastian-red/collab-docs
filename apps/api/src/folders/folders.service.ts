@@ -10,6 +10,7 @@
  * to see a consistent tree.
  */
 import { Injectable } from '@nestjs/common';
+import { FOLDER_NAME_UNIQUE, violatedUniqueIndex } from '@docs/db';
 import { FOLDER_MAX_DEPTH, ancestryOf, assertFolderMove, depthUnder } from '@docs/doc-access';
 import { DomainError } from '@docs/shared';
 
@@ -60,21 +61,31 @@ export class FoldersService {
       }
     }
 
-    const row = await this.prisma.client.folder.create({
-      data: { name: input.name, ownerId: userId, parentId: input.parentId },
-      select: FOLDER_SELECT,
+    await this.assertNameFree(userId, input.parentId, input.name);
+    return named(async () => {
+      const row = await this.prisma.client.folder.create({
+        data: { name: input.name, ownerId: userId, parentId: input.parentId },
+        select: FOLDER_SELECT,
+      });
+      return presentFolder(row);
     });
-    return presentFolder(row);
   }
 
   async rename(folderId: string, userId: string, name: string): Promise<FolderWire> {
-    await this.assertOwn(folderId, userId);
-    const row = await this.prisma.client.folder.update({
-      where: { id: folderId },
-      data: { name },
-      select: FOLDER_SELECT,
+    const own = await this.prisma.client.folder.findFirst({
+      where: { id: folderId, ownerId: userId },
+      select: { parentId: true },
     });
-    return presentFolder(row);
+    if (own === null) throw new DomainError('NOT_FOUND', 'Folder not found');
+    await this.assertNameFree(userId, own.parentId, name, folderId);
+    return named(async () => {
+      const row = await this.prisma.client.folder.update({
+        where: { id: folderId },
+        data: { name },
+        select: FOLDER_SELECT,
+      });
+      return presentFolder(row);
+    });
   }
 
   /**
@@ -86,27 +97,40 @@ export class FoldersService {
    * the symptom is a breadcrumb walk that never terminates.
    */
   async move(folderId: string, userId: string, parentId: string | null): Promise<FolderWire> {
-    return this.prisma.client.$transaction(async (tx) => {
-      const own = await tx.folder.count({ where: { id: folderId, ownerId: userId } });
-      if (own === 0) throw new DomainError('NOT_FOUND', 'Folder not found');
+    return named(() =>
+      this.prisma.client.$transaction(async (tx) => {
+        const own = await tx.folder.findFirst({
+          where: { id: folderId, ownerId: userId },
+          select: { name: true, _count: { select: { children: true } } },
+        });
+        if (own === null) throw new DomainError('NOT_FOUND', 'Folder not found');
 
-      if (parentId !== null) {
-        const parentOwn = await tx.folder.count({ where: { id: parentId, ownerId: userId } });
-        if (parentOwn === 0) throw new DomainError('NOT_FOUND', 'Folder not found');
+        if (parentId !== null) {
+          const parentOwn = await tx.folder.count({ where: { id: parentId, ownerId: userId } });
+          if (parentOwn === 0) throw new DomainError('NOT_FOUND', 'Folder not found');
 
-        const ancestry = await ancestryOf(parentId, async (id) =>
-          tx.folder.findUnique({ where: { id }, select: { id: true, parentId: true } }),
-        );
-        assertFolderMove(folderId, ancestry);
-      }
+          const ancestry = await ancestryOf(parentId, async (id) =>
+            tx.folder.findUnique({ where: { id }, select: { id: true, parentId: true } }),
+          );
+          assertFolderMove(folderId, ancestry);
+          // The rule above measures the folder alone. What it holds would land one deeper.
+          if (own._count.children > 0) {
+            throw new DomainError(
+              'INVALID',
+              'This folder has folders inside, so it can only sit at the top.',
+            );
+          }
+        }
+        await this.assertNameFree(userId, parentId, own.name, folderId, tx);
 
-      const row = await tx.folder.update({
-        where: { id: folderId },
-        data: { parentId },
-        select: FOLDER_SELECT,
-      });
-      return presentFolder(row);
-    });
+        const row = await tx.folder.update({
+          where: { id: folderId },
+          data: { parentId },
+          select: FOLDER_SELECT,
+        });
+        return presentFolder(row);
+      }),
+    );
   }
 
   /**
@@ -124,6 +148,30 @@ export class FoldersService {
     return { id: folderId };
   }
 
+  /**
+   * Two folders with one name side by side cannot be told apart in the list.
+   *
+   * Asked before writing because the unique index does not cover the top level: to
+   * Postgres, two null parents are different parents.
+   */
+  private async assertNameFree(
+    userId: string,
+    parentId: string | null,
+    name: string,
+    except: string | null = null,
+    db: Pick<PrismaService['client'], 'folder'> = this.prisma.client,
+  ): Promise<void> {
+    const taken = await db.folder.count({
+      where: {
+        ownerId: userId,
+        parentId,
+        name,
+        ...(except === null ? {} : { NOT: { id: except } }),
+      },
+    });
+    if (taken > 0) throw nameTaken();
+  }
+
   private async ancestry(folderId: string, userId: string): Promise<string[]> {
     await this.assertOwn(folderId, userId);
     return ancestryOf(folderId, async (id) =>
@@ -137,5 +185,19 @@ export class FoldersService {
       where: { id: folderId, ownerId: userId },
     });
     if (count === 0) throw new DomainError('NOT_FOUND', 'Folder not found');
+  }
+}
+
+function nameTaken(): DomainError {
+  return new DomainError('CONFLICT', 'There is already a folder with that name here.');
+}
+
+/** The same answer when somebody else's request took the name in between. */
+async function named<T>(write: () => Promise<T>): Promise<T> {
+  try {
+    return await write();
+  } catch (error) {
+    if (violatedUniqueIndex(error, FOLDER_NAME_UNIQUE)) throw nameTaken();
+    throw error;
   }
 }

@@ -113,6 +113,34 @@ for (const scheme of SCHEMES) {
       await scan(page, testInfo, '/d/:id history', scheme);
     });
 
+    test('comments, open and resolved', async ({ page }, testInfo) => {
+      await signIn(page);
+      await page.getByRole('button', { name: 'New document' }).click();
+      await page.getByRole('button', { name: 'Comments' }).click();
+      for (const text of ['Still open', 'Settled']) {
+        await page.getByLabel('New comment').fill(text);
+        await page.getByRole('button', { name: 'Comment', exact: true }).click();
+        await expect(page.getByRole('listitem').filter({ hasText: text })).toBeVisible();
+      }
+      await page
+        .getByRole('listitem')
+        .filter({ hasText: 'Settled' })
+        .getByRole('button', { name: 'Resolve' })
+        .click();
+      await page.getByText('Resolved (1)').click();
+      await expect(page.getByRole('button', { name: 'Open again' })).toBeVisible();
+      await scan(page, testInfo, '/d/:id comments', scheme);
+    });
+
+    test('a folder and its forms', async ({ page }, testInfo) => {
+      await signIn(page);
+      await page.getByRole('link', { name: /^Drafts/u }).click();
+      await page.getByRole('button', { name: 'Rename' }).click();
+      await page.getByRole('button', { name: 'New folder' }).click();
+      await expect(page.getByLabel('Folder name')).toBeVisible();
+      await scan(page, testInfo, '/?folder=:id', scheme);
+    });
+
     test('share dialog', async ({ page }, testInfo) => {
       await signIn(page);
       await openDemoDocument(page);

@@ -33,6 +33,8 @@ export const VERSION_N_POSITIVE = 'document_versions_n_positive';
 export const VERSION_MANUAL_HAS_LABEL = 'document_versions_manual_has_label';
 export const VERSION_STATE_NOT_EMPTY = 'document_versions_state_not_empty';
 export const FOLDER_NOT_OWN_PARENT = 'folders_not_own_parent';
+/** Two folders with one name in one place. Null parents are distinct to Postgres, so not at the top. */
+export const FOLDER_NAME_UNIQUE = 'folders_owner_id_parent_id_name_key';
 export const SHARE_LINK_TOKEN_UNIQUE = 'share_links_token_key';
 export const USER_EMAIL_UNIQUE = 'users_email_key';
 
@@ -70,6 +72,7 @@ export const UNIQUE_INDEXES = Object.freeze({
   ONE_OWNER_PER_DOCUMENT,
   UPDATE_SEQ_PRIMARY_KEY,
   VERSION_N_UNIQUE,
+  FOLDER_NAME_UNIQUE,
   SHARE_LINK_TOKEN_UNIQUE,
   USER_EMAIL_UNIQUE,
 });

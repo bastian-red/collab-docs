@@ -3,6 +3,7 @@ import Link from 'next/link';
 
 import { createDocumentAction, signOutAction } from '../app/(app)/actions';
 import { Avatar } from './avatar';
+import { NewFolder } from './folder-tools';
 
 interface LibraryRailProps {
   readonly user: SessionUser;
@@ -72,6 +73,11 @@ export function LibraryRail({ user, folders, current }: LibraryRailProps) {
           ))}
         </ul>
       )}
+      <NewFolder
+        key={current}
+        tops={top}
+        inside={top.some((folder) => folder.id === current) ? current : ''}
+      />
 
       <div className="rail-person">
         <Avatar userId={user.id} name={user.name} />

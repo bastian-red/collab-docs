@@ -11,6 +11,7 @@ import Link from 'next/link';
 import { z } from 'zod';
 
 import { Avatar } from '../../components/avatar';
+import { FolderActions } from '../../components/folder-tools';
 import { LibraryRail } from '../../components/library-rail';
 import { SearchField } from '../../components/search-field';
 import { Snippet } from '../../components/snippet';
@@ -84,14 +85,14 @@ export default async function DocumentsPage({
     error = caught;
   }
 
-  const folderName = folders.find((entry) => entry.id === folder)?.name;
+  const openFolder = folders.find((entry) => entry.id === folder);
   const heading = search
     ? `Search results`
     : trash
       ? 'Trash'
       : folder === 'root'
         ? 'Not in a folder'
-        : (folderName ?? 'All documents');
+        : (openFolder?.name ?? 'All documents');
 
   return (
     <div className="library">
@@ -101,6 +102,9 @@ export default async function DocumentsPage({
           <h1 className="library-title">{heading}</h1>
           <SearchField initial={search ?? ''} />
         </header>
+        {openFolder !== undefined && search === null && error === null ? (
+          <FolderActions key={openFolder.id} folder={openFolder} folders={folders} />
+        ) : null}
 
         {error !== null ? (
           <div className="panel-error" role="alert">

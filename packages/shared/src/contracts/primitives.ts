@@ -19,7 +19,9 @@ export const idSchema = z
 
 export const emailSchema = z.string().trim().toLowerCase().email().max(254);
 
-export const nameSchema = z.string().trim().min(1).max(80);
+/** What a folder's name may be, for the field that takes one. Same rule as `nameSchema`. */
+export const FOLDER_NAME_MAX = 80;
+export const nameSchema = z.string().trim().min(1).max(FOLDER_NAME_MAX);
 
 /**
  * At least 12 characters. Not a composition rule -- no "one digit, one symbol" --

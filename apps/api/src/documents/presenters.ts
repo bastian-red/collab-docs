@@ -21,6 +21,7 @@
  * to put a 64-bit integer in JSON.
  */
 import {
+  commentSchema,
   documentDetailSchema,
   documentSummarySchema,
   folderSchema,
@@ -38,6 +39,7 @@ export type DocumentDetailWire = z.input<typeof documentDetailSchema>;
 export type FolderWire = z.input<typeof folderSchema>;
 export type SearchHitWire = z.input<typeof searchHitSchema>;
 export type ShareLinkWire = z.input<typeof shareLinkSchema>;
+export type CommentWire = z.input<typeof commentSchema>;
 export type VersionSummaryWire = z.input<typeof versionSummarySchema>;
 
 /** The columns and relations a summary needs. Structural, so a test can build one. */
@@ -133,6 +135,30 @@ export function presentVersion(row: VersionRow): VersionSummaryWire {
     authorName: row.author?.name ?? null,
     createdAt: row.createdAt.toISOString(),
     bytes: row.state.byteLength,
+  };
+}
+
+export interface CommentRow {
+  readonly id: string;
+  readonly body: string;
+  readonly quote: string | null;
+  readonly authorId: string | null;
+  readonly author: { readonly name: string } | null;
+  readonly resolvedAt: Date | null;
+  readonly resolvedBy: { readonly name: string } | null;
+  readonly createdAt: Date;
+}
+
+export function presentComment(row: CommentRow, userId: string): CommentWire {
+  return {
+    id: row.id,
+    body: row.body,
+    quote: row.quote,
+    authorName: row.author?.name ?? null,
+    mine: row.authorId === userId,
+    resolvedAt: row.resolvedAt?.toISOString() ?? null,
+    resolvedByName: row.resolvedBy?.name ?? null,
+    createdAt: row.createdAt.toISOString(),
   };
 }
 

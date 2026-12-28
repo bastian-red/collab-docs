@@ -62,6 +62,8 @@ model User {
   authoredUpdates  DocumentUpdate[]
   authoredVersions DocumentVersion[]
   createdLinks     ShareLink[]
+  comments         Comment[]        @relation("CommentAuthor")
+  resolvedComments Comment[]        @relation("CommentResolver")
 
   @@map("users")
 }
@@ -135,6 +137,7 @@ model Document {
   versions DocumentVersion[]
   members  DocumentMember[]
   links    ShareLink[]
+  comments Comment[]
 
   @@index([folderId])
   @@index([updatedAt(sort: Desc)])
@@ -237,4 +240,28 @@ model ShareLink {
 
   @@index([documentId])
   @@map("share_links")
+}
+
+/// A remark about the document, beside it. Never part of the Yjs stream: a commenter's
+/// socket is read-only, and that has to stay true.
+model Comment {
+  id         String   @id @default(cuid())
+  documentId String   @map("document_id")
+  document   Document @relation(fields: [documentId], references: [id], onDelete: Cascade)
+
+  authorId String? @map("author_id")
+  author   User?   @relation("CommentAuthor", fields: [authorId], references: [id], onDelete: SetNull)
+
+  body  String
+  /// The words it is about, copied when it was written. Not a range in the document.
+  quote String?
+
+  resolvedAt   DateTime? @map("resolved_at")
+  resolvedById String?   @map("resolved_by_id")
+  resolvedBy   User?     @relation("CommentResolver", fields: [resolvedById], references: [id], onDelete: SetNull)
+
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([documentId, createdAt])
+  @@map("comments")
 }

@@ -203,3 +203,62 @@ describe('deleting a folder', () => {
     expect(row?.documentCount).toBe(1);
   });
 });
+
+describe('names and moves', () => {
+  it('refuses a second folder with the same name in the same place, at the top too', async () => {
+    const name = uniqueTitle('Twice');
+    const top = await folder(name);
+    const inside = uniqueTitle('Inside');
+    await folder(inside, top);
+
+    // The unique index covers only the second of these: two null parents are different to it.
+    for (const body of [{ name }, { name: inside, parentId: top }]) {
+      const again = await call(harness, 'POST', '/folders', { user: IRIS, body });
+      expect(again.status).toBe(409);
+      expect(again.body).toMatchObject({
+        message: 'There is already a folder with that name here.',
+      });
+    }
+    // The same name somewhere else is another folder.
+    await folder(name, top);
+  });
+
+  it('refuses to rename onto a neighbour, and lets a folder keep its own name', async () => {
+    const taken = uniqueTitle('Taken');
+    await folder(taken);
+    const name = uniqueTitle('Free');
+    const id = await folder(name);
+    const rename = (to: string) =>
+      call(harness, 'PATCH', `/folders/${id}`, { user: IRIS, body: { name: to } });
+
+    expect((await rename(taken)).status).toBe(409);
+    expect((await rename(name)).status).toBe(200);
+  });
+
+  it('refuses to bury a folder that holds others, because they would land too deep', async () => {
+    const holder = await folder(uniqueTitle('Holder'));
+    await folder(uniqueTitle('Held'), holder);
+    const target = await folder(uniqueTitle('Target'));
+
+    const reply = await call(harness, 'POST', `/folders/${holder}/move`, {
+      user: IRIS,
+      body: { parentId: target },
+    });
+    expect(reply.status).toBe(400);
+    const row = await harness.db.folder.findUniqueOrThrow({ where: { id: holder } });
+    expect(row.parentId).toBeNull();
+  });
+
+  it('refuses a move next to a folder with the same name', async () => {
+    const name = uniqueTitle('Same');
+    const top = await folder(uniqueTitle('Top'));
+    await folder(name, top);
+    const loose = await folder(name);
+
+    const reply = await call(harness, 'POST', `/folders/${loose}/move`, {
+      user: IRIS,
+      body: { parentId: top },
+    });
+    expect(reply.status).toBe(409);
+  });
+});

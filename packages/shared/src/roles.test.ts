@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { ACTIONS, ROLES, SHARE_ROLES, atLeast, can, mayWriteDocument, strongest } from './roles';
 
 describe('the permission matrix', () => {
-  // Exhaustive rather than by example: 4 roles x 12 actions is 48 answers, and
+  // Exhaustive rather than by example: 4 roles x 16 actions is 64 answers, and
   // an example-based test would only ever pin the handful somebody thought of.
   const EXPECTED: Record<string, string[]> = {
     OWNER: [...ACTIONS],
@@ -16,8 +16,11 @@ describe('the permission matrix', () => {
       'version.restore',
       'member.read',
       'link.read',
+      'comment.read',
+      'comment.create',
+      'comment.resolve',
     ],
-    COMMENTER: ['document.read', 'version.read', 'member.read'],
+    COMMENTER: ['document.read', 'version.read', 'member.read', 'comment.read', 'comment.create'],
     VIEWER: ['document.read'],
   };
 

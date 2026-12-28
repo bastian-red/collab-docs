@@ -13,7 +13,11 @@
 import {
   createVersionSchema,
   diffSchema,
+  commentSchema,
   documentDetailSchema,
+  folderSchema,
+  type Comment,
+  type Folder,
   documentMemberSchema,
   documentPath,
   documentSummarySchema,
@@ -275,4 +279,132 @@ export async function revokeLinkAction(
       method: 'POST',
     }),
   );
+}
+
+const folderPlace = (value: string): string | null => (value === '' ? null : id(value));
+
+export async function createFolderAction(name: string, parentId: string): Promise<Result<Folder>> {
+  const user = await currentUser();
+  return attempt(async () => {
+    const folder = await apiFetch(user, '/folders', folderSchema, {
+      method: 'POST',
+      body: { name, parentId: folderPlace(parentId) },
+    });
+    revalidatePath('/');
+    return folder;
+  });
+}
+
+export async function renameFolderAction(folderId: string, name: string): Promise<Result<Folder>> {
+  const user = await currentUser();
+  return attempt(async () => {
+    const folder = await apiFetch(user, `/folders/${id(folderId)}`, folderSchema, {
+      method: 'PATCH',
+      body: { name },
+    });
+    revalidatePath('/');
+    return folder;
+  });
+}
+
+export async function moveFolderAction(
+  folderId: string,
+  parentId: string,
+): Promise<Result<Folder>> {
+  const user = await currentUser();
+  return attempt(async () => {
+    const folder = await apiFetch(user, `/folders/${id(folderId)}/move`, folderSchema, {
+      method: 'POST',
+      body: { parentId: folderPlace(parentId) },
+    });
+    revalidatePath('/');
+    return folder;
+  });
+}
+
+export async function deleteFolderAction(folderId: string): Promise<Result<string>> {
+  const user = await currentUser();
+  return attempt(async () => {
+    const gone = await apiFetch(user, `/folders/${id(folderId)}`, z.object({ id: z.string() }), {
+      method: 'DELETE',
+    });
+    revalidatePath('/');
+    return gone.id;
+  });
+}
+
+/** Answers the name of the folder the document is in now, or null for none. */
+export async function moveDocumentAction(
+  documentId: string,
+  folderId: string,
+): Promise<Result<string | null>> {
+  const user = await currentUser();
+  return attempt(async () => {
+    const moved = await apiFetch(user, `/documents/${id(documentId)}/move`, documentSummarySchema, {
+      method: 'POST',
+      body: { folderId: folderPlace(folderId) },
+    });
+    revalidatePath('/');
+    return moved.folderName;
+  });
+}
+
+const commentsPath = (documentId: string, shareToken: string | null, commentId?: string): string =>
+  `/documents/${id(documentId)}/comments${commentId === undefined ? '' : `/${id(commentId)}`}${query({ share: share(shareToken) })}`;
+
+export async function listCommentsAction(
+  documentId: string,
+  shareToken: string | null,
+): Promise<Result<Comment[]>> {
+  const user = await currentUser();
+  return attempt(() =>
+    apiFetch(user, commentsPath(documentId, shareToken), z.array(commentSchema)),
+  );
+}
+
+export async function createCommentAction(
+  documentId: string,
+  body: string,
+  quote: string | null,
+  shareToken: string | null,
+): Promise<Result<Comment>> {
+  const user = await currentUser();
+  return attempt(() =>
+    apiFetch(user, commentsPath(documentId, shareToken), commentSchema, {
+      method: 'POST',
+      body: { body, quote },
+    }),
+  );
+}
+
+export async function resolveCommentAction(
+  documentId: string,
+  commentId: string,
+  resolved: boolean,
+  shareToken: string | null,
+): Promise<Result<Comment>> {
+  const user = await currentUser();
+  return attempt(() =>
+    apiFetch(user, commentsPath(documentId, shareToken, commentId), commentSchema, {
+      method: 'PATCH',
+      body: { resolved },
+    }),
+  );
+}
+
+export async function deleteCommentAction(
+  documentId: string,
+  commentId: string,
+  shareToken: string | null,
+): Promise<Result<string>> {
+  const user = await currentUser();
+  return attempt(async () => {
+    const gone = await apiFetch(
+      user,
+      commentsPath(documentId, shareToken, commentId),
+      z.object({ id: z.string() }),
+      { method: 'DELETE' },
+    );
+    return gone.id;
+  });
 }

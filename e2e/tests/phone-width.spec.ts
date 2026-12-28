@@ -30,3 +30,20 @@ test('the library, the trash, a document and the status page fit a phone', async
     await expectNoSidewaysScroll(page);
   }
 });
+
+test('the forms for folders and the comments fit a phone', async ({ page }) => {
+  await signIn(page);
+  await page.getByRole('button', { name: 'New folder' }).click();
+  await expect(page.getByLabel('Folder name')).toBeVisible();
+  await expectNoSidewaysScroll(page);
+
+  await page.getByRole('link', { name: /^Drafts/u }).click();
+  await page.getByRole('button', { name: 'Move', exact: true }).click();
+  await expect(page.getByLabel('Move to')).toBeVisible();
+  await expectNoSidewaysScroll(page);
+
+  await openDemoDocument(page);
+  await page.getByRole('button', { name: 'Comments' }).click();
+  await expect(page.getByLabel('New comment')).toBeVisible();
+  await expectNoSidewaysScroll(page);
+});

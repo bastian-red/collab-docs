@@ -3,7 +3,7 @@
 [![CI](https://github.com/bastian-red/collab-docs/actions/workflows/ci.yml/badge.svg)](https://github.com/bastian-red/collab-docs/actions/workflows/ci.yml)
 
 A collaborative editor in the shape of Google Docs: rich text, live carets with names on them,
-version history with restore, share links that carry a role, and editing that keeps working with
+version history with restore, folders, comments on the words you select, share links that carry a role, and editing that keeps working with
 the network down. TipTap 3 over a Yjs CRDT, a Hocuspocus sync server that runs as more than one
 replica, NestJS for everything that is not the document, PostgreSQL underneath.
 
@@ -53,6 +53,7 @@ could fire, restarting it, and reading the tail back.
 | Pressing History offline does not take the page away | E2E: it says a connection is needed and the typing goes on |
 | A caret is identifiable without colour | E2E: the writer's name is found as text inside the other person's editor |
 | Restore reaches every replica and every writer | integration + E2E: a second writer converges on the restored text |
+| A commenter can comment and still cannot edit | integration: comments go through the API, by role or by link, and their socket stays read-only; E2E: one person quotes a word, the other resolves it live |
 | No route has an accessibility violation | E2E: axe over every route and dialog, both colour schemes, zero violations, no disabled rules |
 | `pnpm dev` works from a fresh clone | `scripts/dev-smoke.sh`, with every `.env` name stripped from its environment |
 
@@ -124,7 +125,7 @@ own, so `turbo run dev` directly starts an API with no secret.
 
 | Lane | Command | What it needs |
 |---|---|---|
-| Gate (653 unit tests, plus the four design gates) | `pnpm test` | nothing |
+| Gate (692 unit tests, plus the four design gates) | `pnpm test` | nothing |
 | Environment contract | `pnpm env:contract` | nothing |
 | Schema drift and seed check | `pnpm db:drift`, `pnpm db:seed:check` | Postgres |
 | Integration (two sync replicas + the API graph) | `pnpm test:integration` | Postgres, Redis |
@@ -155,7 +156,7 @@ build cache key.
 
 ```
 apps/web            Next.js 16: the editor island, document list, versions, sharing, /status
-apps/api            NestJS 11: documents, folders, members, share links, search, versions (read)
+apps/api            NestJS 11: documents, folders, comments, members, share links, search, versions (read)
 apps/sync           Hocuspocus: the CRDT stream, the append-only log, diffs, manual versions
 services/doc-store  append, compaction and replay, pure, over a port
 services/doc-access the permission matrix and share-link resolution, pure

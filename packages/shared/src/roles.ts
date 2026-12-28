@@ -40,6 +40,10 @@ export const ACTIONS = [
   'member.write',
   'link.read',
   'link.write',
+  'comment.read',
+  'comment.create',
+  'comment.resolve',
+  'comment.delete',
 ] as const;
 
 export type Action = (typeof ACTIONS)[number];
@@ -64,6 +68,10 @@ const MATRIX: Readonly<Record<Role, ReadonlySet<Action>>> = Object.freeze({
     'member.write',
     'link.read',
     'link.write',
+    'comment.read',
+    'comment.create',
+    'comment.resolve',
+    'comment.delete',
   ]),
   EDITOR: new Set<Action>([
     'document.read',
@@ -74,8 +82,19 @@ const MATRIX: Readonly<Record<Role, ReadonlySet<Action>>> = Object.freeze({
     'version.restore',
     'member.read',
     'link.read',
+    'comment.read',
+    'comment.create',
+    'comment.resolve',
   ]),
-  COMMENTER: new Set<Action>(['document.read', 'version.read', 'member.read']),
+  // `comment.resolve` and `comment.delete` are about other people's comments. Whoever wrote
+  // one may always resolve it or take it back, which is ownership and not a role.
+  COMMENTER: new Set<Action>([
+    'document.read',
+    'version.read',
+    'member.read',
+    'comment.read',
+    'comment.create',
+  ]),
   VIEWER: new Set<Action>(['document.read']),
 });
 
