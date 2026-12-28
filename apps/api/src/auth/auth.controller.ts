@@ -34,7 +34,7 @@ export class AuthController {
    * lives in a cookie this process never sees.
    */
   @Public()
-  @Budget('auth')
+  @Budget('sign-in')
   @HttpCode(HttpStatus.OK)
   @Post('sign-in')
   signIn(

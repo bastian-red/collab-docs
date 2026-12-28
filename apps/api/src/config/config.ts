@@ -61,6 +61,8 @@ export interface ApiConfig {
   shareLinkTtlHours: number;
   rateLimitGlobal: number;
   rateLimitAuth: number;
+  /** Sign-ins to one account, from anywhere, per fifteen minutes. */
+  rateLimitAccount: number;
 }
 
 export class ConfigError extends Error {
@@ -83,6 +85,7 @@ const ENV_NAMES: Record<string, string> = {
   shareLinkTtlHours: 'SHARE_LINK_TTL_HOURS',
   rateLimitGlobal: 'RATE_LIMIT_GLOBAL',
   rateLimitAuth: 'RATE_LIMIT_AUTH',
+  rateLimitAccount: 'RATE_LIMIT_ACCOUNT',
 };
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): ApiConfig {
@@ -108,6 +111,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ApiConfig {
     shareLinkTtlHours: positiveInt,
     rateLimitGlobal: positiveInt,
     rateLimitAuth: positiveInt,
+    rateLimitAccount: positiveInt.default(20),
   });
 
   const input = {
@@ -122,6 +126,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ApiConfig {
     shareLinkTtlHours: env.SHARE_LINK_TTL_HOURS,
     rateLimitGlobal: env.RATE_LIMIT_GLOBAL,
     rateLimitAuth: env.RATE_LIMIT_AUTH,
+    rateLimitAccount: env.RATE_LIMIT_ACCOUNT,
   };
   // Zod's own sentence for a missing value is about types. This one is for whoever
   // is filling in .env.

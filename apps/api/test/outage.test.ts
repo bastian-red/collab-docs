@@ -120,8 +120,8 @@ describe('without Redis', () => {
 
       const address = randomAddress();
       const statuses: number[] = [];
-      for (let i = 0; i < 6; i += 1) statuses.push((await signIn(address)).status);
-      expect(statuses).toEqual([400, 400, 400, 400, 400, 429]);
+      for (let i = 0; i < 11; i += 1) statuses.push((await signIn(address)).status);
+      expect(statuses).toEqual([...Array<number>(10).fill(400), 429]);
 
       expect(await stop(), output).toBe(0);
     });

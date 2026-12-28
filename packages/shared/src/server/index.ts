@@ -8,3 +8,4 @@
 export * from './password';
 export * from './service-token';
 export * from './share-token';
+export * from './client-address';

@@ -74,6 +74,7 @@ export APP_BASE_URL="${APP_BASE_URL:-http://localhost:${WEB_PORT}}"
 export AUTH_URL="${AUTH_URL:-$APP_BASE_URL}"
 export RATE_LIMIT_GLOBAL=100000
 export RATE_LIMIT_AUTH=90000
+export RATE_LIMIT_ACCOUNT=90000
 export SYNC_MESSAGE_RATE_LIMIT=100000
 
 check_reachable() {

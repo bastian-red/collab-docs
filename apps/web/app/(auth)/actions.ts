@@ -37,7 +37,7 @@ export async function signInAction(
       return {
         error:
           error.code === 'busy'
-            ? 'Too many attempts. Wait a minute and try again.'
+            ? 'Too many attempts. Wait a few minutes and try again.'
             : 'We could not check your password just now. Try again in a moment.',
       };
     }
@@ -83,7 +83,7 @@ export async function signUpAction(
       return { error: 'That email address is already registered. Sign in instead.' };
     }
     if (error instanceof ApiError && error.status === 429) {
-      return { error: 'Too many attempts. Wait a minute and try again.' };
+      return { error: 'Too many attempts. Wait a few minutes and try again.' };
     }
     console.error('[web] sign-up could not be completed:', error);
     return { error: 'The account could not be created. Try again in a moment.' };

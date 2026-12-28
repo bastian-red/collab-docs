@@ -24,7 +24,7 @@ import 'server-only';
  * rather than an error, and the failure would be blamed on CSS.
  */
 import type { SessionUser } from '@docs/shared';
-import { mintServiceToken } from '@docs/shared/server';
+import { mintServiceToken, visitorHeaders } from '@docs/shared/server';
 import type { z } from 'zod';
 
 import { headers } from 'next/headers';
@@ -48,23 +48,15 @@ interface RequestOptions {
 }
 
 /**
- * The browser's address as this server received it: the first entry of an
- * incoming `x-forwarded-for` (a proxy in front of Next), else `x-real-ip`.
- * Null when neither exists, which is local development, where the API then sees
- * this server's address -- correct, since there is only one browser.
- *
- * Forwarded on anonymous calls only (sign-in, sign-up), which the API's auth
- * budget counts per address. Without it every sign-in in the world shares this
- * server's one address and one 5/min budget.
+ * Who an anonymous call is for, signed so the API can believe it. Without it every sign-in
+ * in the world would share this server's one address and one budget.
  */
-async function clientAddress(): Promise<string | null> {
+async function visitor(): Promise<Record<string, string>> {
   try {
-    const incoming = await headers();
-    const forwarded = incoming.get('x-forwarded-for')?.split(',')[0]?.trim();
-    return forwarded || incoming.get('x-real-ip') || null;
+    return visitorHeaders(await headers(), authSecret());
   } catch {
     // Outside a request (a build-time render): no browser, no address.
-    return null;
+    return {};
   }
 }
 
@@ -75,15 +67,15 @@ async function call<T>(
   schema: z.ZodType<T>,
   options: RequestOptions,
 ): Promise<T> {
-  const address = user === null ? await clientAddress() : null;
   const response = await fetch(`${baseUrl}${path}`, {
     method: options.method ?? 'GET',
     headers: {
       // `null` only for the two `@Public()` auth routes, which is the honest
       // shape: there is no session yet, so there is nobody to mint a token for,
       // and the browser's address is forwarded instead.
-      ...(user === null ? {} : { authorization: `Bearer ${mintServiceToken(user, authSecret())}` }),
-      ...(address === null ? {} : { 'x-forwarded-for': address }),
+      ...(user === null
+        ? await visitor()
+        : { authorization: `Bearer ${mintServiceToken(user, authSecret())}` }),
       ...(options.body === undefined ? {} : { 'content-type': 'application/json' }),
     },
     ...(options.body === undefined ? {} : { body: JSON.stringify(options.body) }),
